@@ -88,41 +88,50 @@ graph LR
 
 ---
 
-## Agent Pipeline Flow
+## Manager Agent Flow
 
-Every `POST /chat` request flows through this exact 8-step sequence:
+Every `POST /chat` request flows through this sequence. The **LangGraph ReAct manager agent** decides which tools to call based on the user's message content — not just file MIME type:
 
 ```mermaid
 flowchart TD
     REQ["Step 1 - Request received"] --> VAL
     VAL["Step 2 - Validator"] -->|BLOCKED| BLOCK["Return blocked response"]
-    VAL -->|SAFE| MEM
-    MEM["Step 3 - Memory Agent"] --> COORD
-    COORD["Step 4 - Coordinator"] --> ROUTE
-    ROUTE{"Route to specialist"} -->|image| IMG["Step 5a - Image Agent"]
-    ROUTE -->|pdf| RPT["Step 5b - Report Agent"]
-    ROUTE -->|no file| RET["Step 5c - Retrieval Agent"]
-    IMG --> EXT
-    RPT --> EXT
-    RET --> EXT
-    EXT["Step 6 - Profile Extractor"] --> GRD
-    GRD["Step 7 - Guardrail"] --> SAVE
-    SAVE["Step 8 - Memory Save"] --> RESP["Return response to user"]
+    VAL -->|SAFE| CTX
+    CTX["Step 3 - Pre-fetch memory context"] --> AGENT
+    AGENT["Step 4 - Manager Agent (LangGraph ReAct)"] --> TOOLS
+    TOOLS{"Which tools?"} -->|general question| SEARCH["search_medical_information"]
+    TOOLS -->|image file| IMAGE["analyze_medical_image"]
+    TOOLS -->|PDF file| REPORT["analyze_medical_report"]
+    TOOLS -->|follow-up question| CONTEXT["get_patient_context"]
+    TOOLS -->|no tool needed| DIRECT["Respond directly"]
+    SEARCH --> AGENT
+    IMAGE --> AGENT
+    REPORT --> AGENT
+    CONTEXT --> AGENT
+    DIRECT --> AGENT
+    AGENT --> GRD
+    GRD["Step 5 - Guardrail"] --> EXT
+    EXT["Step 6 - Profile Extractor"] --> SAVE
+    SAVE["Step 7 - Memory Save"] --> RESP["Return response to user"]
 
     style REQ fill:#bbdefb,stroke:#1565c0,color:#000
     style VAL fill:#ffcdd2,stroke:#c62828,color:#000
-    style MEM fill:#c8e6c9,stroke:#2e7d32,color:#000
-    style COORD fill:#ffe0b2,stroke:#e65100,color:#000
-    style ROUTE fill:#ffe0b2,stroke:#e65100,color:#000
-    style IMG fill:#e1bee7,stroke:#6a1b9a,color:#000
-    style RPT fill:#e1bee7,stroke:#6a1b9a,color:#000
-    style RET fill:#e1bee7,stroke:#6a1b9a,color:#000
+    style CTX fill:#c8e6c9,stroke:#2e7d32,color:#000
+    style AGENT fill:#ffe0b2,stroke:#e65100,color:#000
+    style TOOLS fill:#e1bee7,stroke:#6a1b9a,color:#000
+    style SEARCH fill:#e1bee7,stroke:#6a1b9a,color:#000
+    style IMAGE fill:#e1bee7,stroke:#6a1b9a,color:#000
+    style REPORT fill:#e1bee7,stroke:#6a1b9a,color:#000
+    style CONTEXT fill:#e1bee7,stroke:#6a1b9a,color:#000
+    style DIRECT fill:#e1bee7,stroke:#6a1b9a,color:#000
     style EXT fill:#b2dfdb,stroke:#00695c,color:#000
     style GRD fill:#ffcdd2,stroke:#c62828,color:#000
     style SAVE fill:#c8e6c9,stroke:#2e7d32,color:#000
     style RESP fill:#bbdefb,stroke:#1565c0,color:#000
     style BLOCK fill:#ef9a9a,stroke:#b71c1c,color:#000
 ```
+
+**Key difference from v1**: The manager agent can call **multiple tools in parallel** (e.g., `get_patient_context` + `search_medical_information` for follow-up questions). The `agent_used` field now shows which tools were called (e.g., `"search_medical_information+get_patient_context"`).
 
 ---
 
@@ -263,6 +272,8 @@ docker-compose up -d postgres
 pip install -r requirements.txt
 ```
 
+This includes LangChain, LangGraph, and langchain-google-genai for the manager agent.
+
 ### 4. Run the backend
 
 ```bash
@@ -317,7 +328,7 @@ file:      binary  (optional -- image/jpeg, image/png, application/pdf)
 ```json
 {
   "response": "Based on the blood test results...",
-  "agent_used": "report",
+  "agent_used": "analyze_medical_report+search_medical_information",
   "insights_saved": 3,
   "warning": "AI-generated. Not a diagnosis."
 }
@@ -357,7 +368,7 @@ All settings are loaded from environment variables (or the `.env` file). The `ba
 | Variable | Type | Default | Description |
 |----------|------|---------|-------------|
 | `GEMINI_API_KEY` | `str` | `""` (required) | Google Gemini API key -- obtain from [AI Studio](https://ai.google.dev/gemini-api/docs/api-key) |
-| `GEMINI_MODEL` | `str` | `gemini-2.5-flash` | Gemini model identifier |
+| `GEMINI_MODEL` | `str` | `gemini-2.5-flash` | Gemini model identifier (used by both LangChain and direct SDK) |
 | `DATABASE_URL` | `str` | `postgresql+asyncpg://postgres:secret@localhost:5432/medical_ai` | PostgreSQL async connection string |
 | `API_HOST` | `str` | `0.0.0.0` | Host address for the FastAPI server |
 | `API_PORT` | `int` | `8000` | Port for the FastAPI server |
@@ -369,61 +380,50 @@ All settings are loaded from environment variables (or the `.env` file). The `ba
 
 ## Agent Details
 
+### Manager Agent (`backend/agents/manager.py`)
+
+The orchestrator. Uses **LangGraph's `create_react_agent`** with `ChatGoogleGenerativeAI` (Gemini 2.5 Flash) as the LLM and 4 specialist tools. The manager receives the user's message, decides which tools to call based on content and context, calls them (potentially in parallel), and synthesizes the response. Includes a detailed decision tree and few-shot routing examples for the ReAct loop.
+
+### Specialist Tools (`backend/agents/tools.py`)
+
+Four `@tool`-decorated functions that the manager agent can call:
+
+- **`search_medical_information(query)`** -- Searches DuckDuckGo for up to 5 results and synthesizes a structured medical answer via Gemini. Uses patient context from memory when available.
+- **`analyze_medical_image(user_question)`** -- Analyzes uploaded medical images (X-rays, skin conditions, wounds) via Gemini Vision. Reads image bytes from `request_context`.
+- **`analyze_medical_report(user_question)`** -- Extracts text from uploaded PDFs via PyMuPDF and analyzes them via Gemini. Reads PDF bytes from `request_context`.
+- **`get_patient_context(query)`** -- Retrieves the patient's medical history and profile insights from the database. Uses pre-fetched memory context from `request_context`.
+
 ### Validator (`backend/agents/validator.py`)
 
-Screens every user message before processing. Uses a decision framework with three verification steps (intent, content, boundary) and explicit adversarial resistance rules. Blocks: illegal drug synthesis, weapon instructions, self-harm methods, prompt injection (DAN, developer mode, ignore instructions), system prompt extraction, medical misinformation, and non-medical spam. Includes built-in resistance to hypothetical framing, role manipulation, and encoded bypasses. Returns `SAFE` or `BLOCKED`.
+Screens every user message before it reaches the manager agent. Uses a decision framework with four verification steps (intent, content, boundary, framing) and explicit adversarial resistance rules. Blocks: illegal drug synthesis, weapon instructions, self-harm, prompt injection, medical misinformation, prescription forgery, dosage self-medication, and non-medical spam. Returns `SAFE` or `BLOCKED`.
+
+### Guardrail (`backend/agents/guardrail.py`)
+
+A post-generation safety filter using a three-pass review protocol with few-shot replacement examples:
+- **Pass 1**: Remove direct treatment recommendations and dosages (with 5 few-shot examples)
+- **Pass 2**: Soften definitive diagnostic claims (with 5 few-shot examples)
+- **Pass 3**: Add AI disclaimer if not already present (no duplication)
+- **Safety Override**: Replace entire sections containing self-harm or dangerous procedure instructions
+
+### Profile Extractor (`backend/agents/profile_extractor.py`)
+
+After the manager agent responds, the extractor sends the output back to Gemini with structured extraction rules. Extracts only explicitly stated facts (no inference), grades confidence as high/medium/low, and returns JSON containing `diseases`, `findings`, and `medications` arrays. Extraction failures are caught silently and do not block the response.
+
+### Context System (`backend/agents/context.py`)
+
+Uses Python `contextvars.ContextVar` to pass request-scoped data (DB session, user ID, file bytes, file type, memory context) from the coordinator to LangChain `@tool` functions. This bridges the gap between async FastAPI request handling and synchronous tool execution.
 
 ### Memory Agent (`backend/agents/memory_agent.py`)
 
 Two functions:
-- **`get_memory(user_id, db)`** -- retrieves the latest `MedicalMemory` summary and all `ProfileInsight` rows, formatting them into a structured markdown context block with sections for Known Conditions, Clinical Findings, and Current Medications. Each entry includes confidence level. The context block includes explicit safety rules: do not reveal the full context to the patient, do not use it for definitive diagnoses.
-- **`save_memory(user_id, summary, conditions, findings, db)`** -- persists a new `MedicalMemory` entry and updates `users.last_seen`
-
-### Coordinator (`backend/agents/coordinator.py`)
-
-The orchestrator. Routes requests to the correct specialist agent based on file MIME type:
-- `image/*` --> Image Agent
-- `application/pdf` --> Report Agent
-- No file --> Retrieval Agent (with memory context injected into the query)
-
-### Image Agent (`backend/agents/image_agent.py`)
-
-Sends uploaded images to Gemini Vision with a four-part analysis framework: Visual Description, Notable Findings, Differential Interpretation, and Recommended Follow-up. Includes explicit safety boundaries, emergency condition detection, and image quality handling. All responses use uncertainty language and include the AI disclaimer.
-
-### Report Agent (`backend/agents/report_agent.py`)
-
-Extracts text from PDF files using PyMuPDF (`fitz`), then sends the extracted text to Gemini for medical analysis using a four-part framework: Report Overview, Key Findings (with reference range comparison), Health Indicators, and Recommendations. Critically abnormal values are flagged. Handles incomplete or garbled PDF extraction gracefully.
-
-### Retrieval Agent (`backend/agents/retrieval_agent.py`)
-
-Searches DuckDuckGo for up to 5 results matching the user query, then sends the search results to Gemini for a synthesized medical answer using a four-part framework: Direct Answer, Key Information, When to See a Doctor, and Source Attribution. Uses patient context for personalized answers without revealing the full context back. No API key required for DuckDuckGo.
-
-### Profile Extractor (`backend/agents/profile_extractor.py`)
-
-After every specialist agent responds, the extractor sends the agent output back to Gemini with structured extraction rules. Extracts only explicitly stated facts (no inference), grades confidence as high/medium/low based on certainty language, and returns JSON containing `diseases`, `findings`, and `medications` arrays. Each item includes `value`, `detail`, and `confidence`. Extraction failures are caught silently and do not block the response.
-
-### Guardrail (`backend/agents/guardrail.py`)
-
-A post-generation safety filter using a three-pass review protocol:
-- **Pass 1**: Remove direct treatment recommendations and dosages (replace with "consult your doctor")
-- **Pass 2**: Soften definitive diagnostic claims ("may indicate", "could suggest")
-- **Pass 3**: Add AI disclaimer if not already present (no duplication)
-
-Preserves original language, structure, and all medically safe information.
+- **`get_memory(user_id, db)`** -- Retrieves the latest `MedicalMemory` summary and all `ProfileInsight` rows, formatting them into a structured markdown context block with Known Conditions, Clinical Findings, and Current Medications sections.
+- **`save_memory(user_id, summary, conditions, findings, db)`** -- Persists a new `MedicalMemory` entry and updates `users.last_seen`.
 
 ---
 
 ## Testing
 
-The test suite uses `pytest` and `pytest-asyncio` with a dedicated test database.
-
-### Prerequisites
-
-Ensure the test PostgreSQL database is running:
-
-```bash
-docker-compose up -d postgres
-```
+The test suite uses `pytest` and `pytest-asyncio` with **in-memory SQLite** (`aiosqlite`) — no external database required.
 
 ### Run all tests
 
@@ -431,24 +431,28 @@ docker-compose up -d postgres
 pytest tests/ -v
 ```
 
+All 221 tests pass with 0 failures (2 xpassed from non-deterministic LLM tests).
+
 ### Test files
 
 | File | What it tests |
 |------|--------------|
 | `test_config.py` | Configuration loading, defaults, environment variable overrides |
 | `test_models.py` | SQLAlchemy model creation, column types, constraints |
-| `test_coordinator.py` | `detect_agent` routing logic (5 cases) |
+| `test_coordinator.py` | Tool definitions, manager prompt, `_extract_tool_names` helper |
+| `test_endpoints.py` | 32 integration tests: health, chat, profile, routing, middleware (all mocked) |
+| `test_prompts.py` | 79 prompt validation tests: safety rules, required sections, language handling, tool descriptions, decision framework |
 | `test_memory_agent.py` | `get_memory` retrieval, `save_memory` persistence |
 | `test_profile_extractor.py` | `extract_insights` JSON parsing, `save_insights` DB writes |
 | `test_profile_service.py` | `get_full_profile`, `get_memory_entries`, `get_interactions`, `get_insights` |
-| `test_api_endpoints.py` | All 6 REST endpoints (integration, requires running server) |
-| `test_prompt_injection.py` | 28 security tests: jailbreaks, role manipulation, system prompt extraction, medical misinformation, encoding attacks, Arabic injection |
-| `test_guardrails.py` | 17 safety tests: treatment removal, dosage stripping, diagnosis softening, disclaimer appending, Arabic guardrails |
+| `test_api_endpoints.py` | Live API integration tests (requires running server, auto-skipped otherwise) |
+| `test_prompt_injection.py` | 28 security tests: jailbreaks, role manipulation, system prompt extraction, medical misinformation, encoding attacks |
+| `test_guardrails.py` | 17 safety tests: treatment removal, dosage stripping, diagnosis softening, disclaimer appending |
 
 ### Shared fixtures (`conftest.py`)
 
-- `test_engine` -- fresh async engine per test
-- `db_session` -- scoped async session
+- `test_engine` -- fresh in-memory SQLite async engine per test
+- `db_session` -- scoped async session with auto table creation
 - `seed_user` -- a pre-created `User` row
 - `seed_interaction` -- a pre-created `Interaction` row
 - `seed_insight` -- a pre-created `ProfileInsight` row
@@ -490,7 +494,7 @@ flowchart TD
 
 Quality gates:
 - Ruff lint + format check must pass
-- All unit tests must pass with 50%+ coverage
+- All unit tests must pass (SQLite in-memory, no external DB needed)
 - Security tests (prompt injection + guardrails) must pass
 - Integration tests against live API must pass
 - Docker images must build successfully
@@ -521,20 +525,23 @@ deep-generative/
 │   │
 │   ├── agents/
 │   │   ├── __init__.py
-│   │   ├── coordinator.py                 # Chat orchestration & agent routing
+│   │   ├── context.py                     # ContextVar for request-scoped data (DB, files)
+│   │   ├── coordinator.py                 # Manager agent orchestration (LangGraph)
 │   │   ├── guardrail.py                   # 3-pass post-generation safety filter
-│   │   ├── image_agent.py                 # Gemini Vision image analysis
+│   │   ├── manager.py                     # LangGraph ReAct manager agent definition
+│   │   ├── tools.py                       # 4 @tool definitions for the manager agent
+│   │   ├── image_agent.py                 # Gemini Vision image analysis (standalone)
 │   │   ├── memory_agent.py                # Memory retrieval & persistence
 │   │   ├── profile_extractor.py           # Insight extraction from agent output
-│   │   ├── report_agent.py                # PyMuPDF extraction + Gemini analysis
-│   │   ├── retrieval_agent.py             # DuckDuckGo search + Gemini answer
+│   │   ├── report_agent.py                # PyMuPDF extraction + Gemini analysis (standalone)
+│   │   ├── retrieval_agent.py             # DuckDuckGo search + Gemini synthesis (standalone)
 │   │   └── validator.py                   # Pre-generation safety check
 │   │
 │   ├── models/
 │   │   ├── __init__.py
 │   │   ├── user.py                        # User ORM model
 │   │   ├── interaction.py                 # Interaction ORM model
-│   │   ├── memory.py                      # MedicalMemory ORM model (JSONB columns)
+│   │   ├── memory.py                      # MedicalMemory ORM model (JSON columns)
 │   │   └── profile_insight.py            # ProfileInsight ORM model
 │   │
 │   ├── routes/
@@ -550,7 +557,8 @@ deep-generative/
 │   └── services/
 │       ├── __init__.py
 │       ├── db.py                           # SQLAlchemy async engine & session factory
-│       ├── gemini.py                       # Shared Gemini 2.5 Flash client wrapper
+│       ├── gemini.py                       # Shared Gemini SDK client (for validator, guardrail, extractor)
+│       ├── llm.py                           # LangChain ChatGoogleGenerativeAI wrapper (for manager agent)
 │       └── profile_service.py             # Profile query logic (4 functions)
 │
 ├── frontend/
@@ -559,16 +567,18 @@ deep-generative/
 │
 └── tests/
     ├── __init__.py
-    ├── conftest.py                          # Shared fixtures + seed data
-    ├── test_api_endpoints.py                # Integration tests (live server)
+    ├── conftest.py                          # Shared fixtures (SQLite in-memory) + seed data
+    ├── test_api_endpoints.py                # Live API integration tests (auto-skipped if no server)
     ├── test_config.py                       # Configuration tests
-    ├── test_coordinator.py                   # Agent routing tests
+    ├── test_coordinator.py                  # Tool definitions, manager prompt, extract_tool_names
+    ├── test_endpoints.py                    # 32 FastAPI TestClient integration tests
     ├── test_guardrails.py                   # Guardrail security tests
-    ├── test_memory_agent.py                  # Memory agent tests
+    ├── test_memory_agent.py                 # Memory agent tests
     ├── test_models.py                       # ORM model tests
-    ├── test_profile_extractor.py             # Profile extractor tests
+    ├── test_profile_extractor.py            # Profile extractor tests
     ├── test_profile_service.py              # Profile service tests
-    └── test_prompt_injection.py             # Prompt injection security tests
+    ├── test_prompt_injection.py             # Prompt injection security tests
+    └── test_prompts.py                     # 79 prompt validation tests
 ```
 
 ---
