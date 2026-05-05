@@ -1,5 +1,6 @@
 """FastAPI application entry point for the Medical AI Assistant."""
 
+import asyncio
 import logging
 import uuid
 from contextlib import asynccontextmanager
@@ -22,6 +23,9 @@ from backend.services.db import Base, engine
 
 logger = logging.getLogger("backend.main")
 
+MAX_DB_RETRIES = 10
+DB_RETRY_DELAY = 2
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -32,8 +36,17 @@ async def lifespan(app: FastAPI):
             "Set it in backend/.env or as an environment variable. "
             "See .env.example for details."
         )
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+    for attempt in range(1, MAX_DB_RETRIES + 1):
+        try:
+            async with engine.begin() as conn:
+                await conn.run_sync(Base.metadata.create_all)
+            logger.info("Database tables created (attempt %d).", attempt)
+            break
+        except Exception as exc:
+            logger.warning("DB connection attempt %d failed: %s", attempt, exc)
+            if attempt == MAX_DB_RETRIES:
+                raise
+            await asyncio.sleep(DB_RETRY_DELAY)
     yield
 
 
