@@ -88,8 +88,11 @@ jobs:
           from backend.models.memory import MedicalMemory
           from backend.models.profile_insight import ProfileInsight
           engine = create_async_engine('postgresql+asyncpg://postgres:secret@localhost:5432/medical_ai_test')
-          asyncio.run(Base.metadata.create_all(engine))
-          print('Tables created.')
+          async def create():
+              async with engine.begin() as conn:
+                  await conn.run_sync(Base.metadata.create_all)
+              print('Tables created.')
+          asyncio.run(create())
           "
       - name: Run unit & agent tests
         run: |
@@ -143,8 +146,11 @@ jobs:
           from backend.models.memory import MedicalMemory
           from backend.models.profile_insight import ProfileInsight
           engine = create_async_engine('postgresql+asyncpg://postgres:secret@localhost:5432/medical_ai_test')
-          asyncio.run(Base.metadata.create_all(engine))
-          print('Tables created.')
+          async def create():
+              async with engine.begin() as conn:
+                  await conn.run_sync(Base.metadata.create_all)
+              print('Tables created.')
+          asyncio.run(create())
           "
       - name: Run security tests
         run: |
