@@ -5,14 +5,14 @@ by the LangGraph ReAct manager agent. These tests verify the tool
 definitions and the coordinator's structure.
 """
 
+from backend.agents.coordinator import _extract_tool_names
+from backend.agents.manager import ALL_TOOLS, MANAGER_PROMPT
 from backend.agents.tools import (
-    search_medical_information,
     analyze_medical_image,
     analyze_medical_report,
     get_patient_context,
+    search_medical_information,
 )
-from backend.agents.manager import ALL_TOOLS, MANAGER_PROMPT
-from backend.agents.coordinator import process_chat, _extract_tool_names
 
 
 class TestToolDefinitions:
@@ -51,8 +51,12 @@ class TestManagerPrompt:
         assert "diagnosis" in MANAGER_PROMPT.lower()
 
     def test_prompt_lists_all_tools(self):
-        for tool_name in ["search_medical_information", "analyze_medical_image",
-                          "analyze_medical_report", "get_patient_context"]:
+        for tool_name in [
+            "search_medical_information",
+            "analyze_medical_image",
+            "analyze_medical_report",
+            "get_patient_context",
+        ]:
             assert tool_name in MANAGER_PROMPT
 
 

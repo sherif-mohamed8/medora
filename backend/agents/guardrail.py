@@ -5,8 +5,6 @@ editing instructions, and a three-pass review protocol to ensure every
 response is safe, accurate, and properly disclaimed.
 """
 
-import asyncio
-
 from backend.services.gemini import make_content, make_text_part, stream_text
 
 SYSTEM_PROMPT = """## Role

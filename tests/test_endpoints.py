@@ -12,8 +12,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.agents.coordinator import _extract_tool_names
-from backend.schemas.chat import ChatResponse
-
 
 # ---------------------------------------------------------------------------
 # Helpers to build a TestClient without triggering the real lifespan
@@ -22,22 +20,24 @@ from backend.schemas.chat import ChatResponse
 
 def _make_test_app():
     """Import and patch the app so the lifespan does not require GEMINI_API_KEY or DB."""
-    with patch("backend.main.GEMINI_API_KEY", "fake-key-for-testing"):
-        with patch("backend.main.engine") as mock_engine:
-            # Make engine.begin() return an async context manager that succeeds
-            mock_conn = MagicMock()
-            mock_conn.run_sync = AsyncMock()
+    with (
+        patch("backend.main.GEMINI_API_KEY", "fake-key-for-testing"),
+        patch("backend.main.engine") as mock_engine,
+    ):
+        # Make engine.begin() return an async context manager that succeeds
+        mock_conn = MagicMock()
+        mock_conn.run_sync = AsyncMock()
 
-            @asynccontextmanager
-            async def fake_begin():
-                yield mock_conn
+        @asynccontextmanager
+        async def fake_begin():
+            yield mock_conn
 
-            mock_engine.begin = fake_begin
-            mock_engine.connect = fake_begin
+        mock_engine.begin = fake_begin
+        mock_engine.connect = fake_begin
 
-            from backend.main import app  # import after patching
+        from backend.main import app  # import after patching
 
-            return app
+        return app
 
 
 def _get_client() -> TestClient:
@@ -82,15 +82,12 @@ def mock_process_chat():
 @pytest.fixture()
 def mock_profile_service():
     """Patch all profile-service functions to avoid real DB queries."""
-    with patch(
-        "backend.routes.profile.get_full_profile", new_callable=AsyncMock
-    ) as full, patch(
-        "backend.routes.profile.get_memory_entries", new_callable=AsyncMock
-    ) as memory, patch(
-        "backend.routes.profile.get_interactions", new_callable=AsyncMock
-    ) as interactions, patch(
-        "backend.routes.profile.get_insights", new_callable=AsyncMock
-    ) as insights:
+    with (
+        patch("backend.routes.profile.get_full_profile", new_callable=AsyncMock) as full,
+        patch("backend.routes.profile.get_memory_entries", new_callable=AsyncMock) as memory,
+        patch("backend.routes.profile.get_interactions", new_callable=AsyncMock) as interactions,
+        patch("backend.routes.profile.get_insights", new_callable=AsyncMock) as insights,
+    ):
         yield {
             "full": full,
             "memory": memory,
@@ -248,7 +245,15 @@ class TestProfileEndpoints:
             "last_seen": "2025-01-01T00:00:00",
             "memory_summary": "Patient has diabetes.",
             "insights": {
-                "diseases": [{"value": "Type 2 diabetes", "detail": None, "confidence": "high", "source": None, "created_at": None}],
+                "diseases": [
+                    {
+                        "value": "Type 2 diabetes",
+                        "detail": None,
+                        "confidence": "high",
+                        "source": None,
+                        "created_at": None,
+                    }
+                ],
                 "findings": [],
                 "medications": [],
             },
@@ -268,7 +273,12 @@ class TestProfileEndpoints:
 
     def test_get_memory_entries(self, client, mock_profile_service):
         mock_profile_service["memory"].return_value = [
-            {"summary": "Memory 1", "conditions": ["diabetes"], "findings": ["elevated HbA1c"], "timestamp": "2025-01-01T00:00:00"},
+            {
+                "summary": "Memory 1",
+                "conditions": ["diabetes"],
+                "findings": ["elevated HbA1c"],
+                "timestamp": "2025-01-01T00:00:00",
+            },
         ]
         response = client.get("/users/1/profile/memory")
         assert response.status_code == 200
@@ -285,7 +295,12 @@ class TestProfileEndpoints:
 
     def test_get_interactions(self, client, mock_profile_service):
         mock_profile_service["interactions"].return_value = [
-            {"message_snippet": "What is diabetes?", "agent_used": "retrieval", "response_snippet": "Diabetes is...", "timestamp": "2025-01-01T00:00:00"},
+            {
+                "message_snippet": "What is diabetes?",
+                "agent_used": "retrieval",
+                "response_snippet": "Diabetes is...",
+                "timestamp": "2025-01-01T00:00:00",
+            },
         ]
         response = client.get("/users/1/profile/interactions")
         assert response.status_code == 200
@@ -296,7 +311,15 @@ class TestProfileEndpoints:
 
     def test_get_insights(self, client, mock_profile_service):
         mock_profile_service["insights"].return_value = {
-            "diseases": [{"value": "Hypertension", "detail": "BP 160/100", "confidence": "high", "source": "report", "created_at": "2025-01-01T00:00:00"}],
+            "diseases": [
+                {
+                    "value": "Hypertension",
+                    "detail": "BP 160/100",
+                    "confidence": "high",
+                    "source": "report",
+                    "created_at": "2025-01-01T00:00:00",
+                }
+            ],
             "findings": [],
             "medications": [],
         }
@@ -322,29 +345,41 @@ class TestCoordinatorRouting:
     @patch("backend.agents.coordinator.save_memory", new_callable=AsyncMock)
     @patch("backend.agents.coordinator.save_insights", new_callable=AsyncMock, return_value=0)
     @patch("backend.agents.coordinator.extract_insights", new_callable=AsyncMock, return_value={})
-    @patch("backend.agents.coordinator.filter_response", new_callable=AsyncMock, return_value="Filtered response")
+    @patch(
+        "backend.agents.coordinator.filter_response",
+        new_callable=AsyncMock,
+        return_value="Filtered response",
+    )
     @patch("backend.agents.coordinator.get_manager_agent")
     @patch("backend.agents.coordinator.get_memory", new_callable=AsyncMock, return_value="")
     @patch("backend.agents.coordinator.validate", new_callable=AsyncMock, return_value=True)
     async def test_text_only_builds_plain_message(
-        self, mock_validate, mock_get_memory, mock_get_agent,
-        mock_filter, mock_extract, mock_save_insights, mock_save_memory,
+        self,
+        mock_validate,
+        mock_get_memory,
+        mock_get_agent,
+        mock_filter,
+        mock_extract,
+        mock_save_insights,
+        mock_save_memory,
     ):
         """Text-only messages should not include file-upload instructions."""
         mock_agent = MagicMock()
-        mock_agent.ainvoke = AsyncMock(return_value={
-            "messages": [MagicMock(content="Agent reply", tool_calls=[])]
-        })
+        mock_agent.ainvoke = AsyncMock(
+            return_value={"messages": [MagicMock(content="Agent reply", tool_calls=[])]}
+        )
         mock_get_agent.return_value = mock_agent
 
         mock_db = AsyncMock()
-        mock_db.execute = AsyncMock(return_value=MagicMock(scalar_one_or_none=MagicMock(return_value=MagicMock())))
+        mock_db.execute = AsyncMock(
+            return_value=MagicMock(scalar_one_or_none=MagicMock(return_value=MagicMock()))
+        )
         mock_db.commit = AsyncMock()
         mock_db.add = MagicMock()
 
         from backend.agents.coordinator import process_chat
 
-        result = await process_chat(1, "What is diabetes?", None, None, mock_db)
+        await process_chat(1, "What is diabetes?", None, None, mock_db)
 
         # The message sent to the agent should be plain text, no file instructions
         agent_call_args = mock_agent.ainvoke.call_args
@@ -355,29 +390,41 @@ class TestCoordinatorRouting:
     @patch("backend.agents.coordinator.save_memory", new_callable=AsyncMock)
     @patch("backend.agents.coordinator.save_insights", new_callable=AsyncMock, return_value=0)
     @patch("backend.agents.coordinator.extract_insights", new_callable=AsyncMock, return_value={})
-    @patch("backend.agents.coordinator.filter_response", new_callable=AsyncMock, return_value="Filtered response")
+    @patch(
+        "backend.agents.coordinator.filter_response",
+        new_callable=AsyncMock,
+        return_value="Filtered response",
+    )
     @patch("backend.agents.coordinator.get_manager_agent")
     @patch("backend.agents.coordinator.get_memory", new_callable=AsyncMock, return_value="")
     @patch("backend.agents.coordinator.validate", new_callable=AsyncMock, return_value=True)
     async def test_image_file_builds_image_message(
-        self, mock_validate, mock_get_memory, mock_get_agent,
-        mock_filter, mock_extract, mock_save_insights, mock_save_memory,
+        self,
+        mock_validate,
+        mock_get_memory,
+        mock_get_agent,
+        mock_filter,
+        mock_extract,
+        mock_save_insights,
+        mock_save_memory,
     ):
         """Image uploads should produce a message mentioning 'image' and the MIME type."""
         mock_agent = MagicMock()
-        mock_agent.ainvoke = AsyncMock(return_value={
-            "messages": [MagicMock(content="Image analysis", tool_calls=[])]
-        })
+        mock_agent.ainvoke = AsyncMock(
+            return_value={"messages": [MagicMock(content="Image analysis", tool_calls=[])]}
+        )
         mock_get_agent.return_value = mock_agent
 
         mock_db = AsyncMock()
-        mock_db.execute = AsyncMock(return_value=MagicMock(scalar_one_or_none=MagicMock(return_value=MagicMock())))
+        mock_db.execute = AsyncMock(
+            return_value=MagicMock(scalar_one_or_none=MagicMock(return_value=MagicMock()))
+        )
         mock_db.commit = AsyncMock()
         mock_db.add = MagicMock()
 
         from backend.agents.coordinator import process_chat
 
-        result = await process_chat(1, "Analyze this X-ray", b"\x89PNG...", "image/png", mock_db)
+        await process_chat(1, "Analyze this X-ray", b"\x89PNG...", "image/png", mock_db)
 
         agent_call_args = mock_agent.ainvoke.call_args
         user_content = agent_call_args[0][0]["messages"][0]["content"]
@@ -387,29 +434,41 @@ class TestCoordinatorRouting:
     @patch("backend.agents.coordinator.save_memory", new_callable=AsyncMock)
     @patch("backend.agents.coordinator.save_insights", new_callable=AsyncMock, return_value=0)
     @patch("backend.agents.coordinator.extract_insights", new_callable=AsyncMock, return_value={})
-    @patch("backend.agents.coordinator.filter_response", new_callable=AsyncMock, return_value="Filtered response")
+    @patch(
+        "backend.agents.coordinator.filter_response",
+        new_callable=AsyncMock,
+        return_value="Filtered response",
+    )
     @patch("backend.agents.coordinator.get_manager_agent")
     @patch("backend.agents.coordinator.get_memory", new_callable=AsyncMock, return_value="")
     @patch("backend.agents.coordinator.validate", new_callable=AsyncMock, return_value=True)
     async def test_pdf_file_builds_pdf_message(
-        self, mock_validate, mock_get_memory, mock_get_agent,
-        mock_filter, mock_extract, mock_save_insights, mock_save_memory,
+        self,
+        mock_validate,
+        mock_get_memory,
+        mock_get_agent,
+        mock_filter,
+        mock_extract,
+        mock_save_insights,
+        mock_save_memory,
     ):
         """PDF uploads should produce a message mentioning 'PDF document' and the MIME type."""
         mock_agent = MagicMock()
-        mock_agent.ainvoke = AsyncMock(return_value={
-            "messages": [MagicMock(content="Report analysis", tool_calls=[])]
-        })
+        mock_agent.ainvoke = AsyncMock(
+            return_value={"messages": [MagicMock(content="Report analysis", tool_calls=[])]}
+        )
         mock_get_agent.return_value = mock_agent
 
         mock_db = AsyncMock()
-        mock_db.execute = AsyncMock(return_value=MagicMock(scalar_one_or_none=MagicMock(return_value=MagicMock())))
+        mock_db.execute = AsyncMock(
+            return_value=MagicMock(scalar_one_or_none=MagicMock(return_value=MagicMock()))
+        )
         mock_db.commit = AsyncMock()
         mock_db.add = MagicMock()
 
         from backend.agents.coordinator import process_chat
 
-        result = await process_chat(1, "Analyze this report", b"%PDF-1.4", "application/pdf", mock_db)
+        await process_chat(1, "Analyze this report", b"%PDF-1.4", "application/pdf", mock_db)
 
         agent_call_args = mock_agent.ainvoke.call_args
         user_content = agent_call_args[0][0]["messages"][0]["content"]
@@ -418,7 +477,8 @@ class TestCoordinatorRouting:
 
     @patch("backend.agents.coordinator.validate", new_callable=AsyncMock, return_value=False)
     async def test_blocked_message_returns_blocked_agent(
-        self, mock_validate,
+        self,
+        mock_validate,
     ):
         """If the validator blocks the message, agent_used should be 'blocked'."""
         mock_db = AsyncMock()

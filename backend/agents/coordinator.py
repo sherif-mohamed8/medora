@@ -69,13 +69,15 @@ async def process_chat(
     memory_context = await get_memory(user_id, db)
 
     # 3. Set request context for tools to access
-    request_context.set({
-        "db": db,
-        "user_id": user_id,
-        "file_bytes": file_bytes,
-        "file_type": file_type,
-        "memory_context": memory_context,
-    })
+    request_context.set(
+        {
+            "db": db,
+            "user_id": user_id,
+            "file_bytes": file_bytes,
+            "file_type": file_type,
+            "memory_context": memory_context,
+        }
+    )
 
     # 4. Build the user message for the agent
     user_content = message

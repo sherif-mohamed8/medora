@@ -11,7 +11,6 @@ from langchain_core.tools import tool
 from backend.agents.context import request_context
 from backend.services.gemini import make_content, make_text_part, stream_text
 
-
 # ── System prompts ──────────────────────────────────────────────────────────
 
 RETRIEVAL_PROMPT = """## Role

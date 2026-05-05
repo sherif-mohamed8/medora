@@ -1,18 +1,19 @@
-# Deep Generative — Medical AI Assistant
+# Medora — Medical AI Assistant
 
-A **multimodal medical AI assistant** that accepts text, images, and PDF reports in **Arabic and English**. Every request is routed through a pipeline of specialist agents, medically significant insights are auto-extracted into a persistent user profile, and conversational memory is injected into every subsequent Gemini call for deeply personalized responses.
+A **multimodal medical AI assistant** that accepts text, images, and PDF reports in **Arabic and English**. Powered by a **LangGraph ReAct manager agent** that intelligently routes requests to specialist tools based on the user's intent — not just file type. Every interaction auto-extracts medical insights into a persistent user profile, and conversational memory is injected into every subsequent query for deeply personalized responses.
 
 ---
 
 ## Key Features
 
+- **Manager Agent with Tools** — a LangGraph ReAct agent decides which specialist tools to call based on the user's message content, not just file MIME type. Can call multiple tools in parallel.
+- **4 Specialist Tools** — search medical information, analyze medical images, analyze PDF reports, retrieve patient context
 - **Multimodal input** — analyze medical images (X-rays, wounds, skin conditions), extract and summarize PDF lab reports, or answer free-text medical questions
-- **Intelligent agent routing** — the coordinator automatically dispatches to the correct specialist agent based on file type and message content
 - **Auto-enriching user profile** — every agent response is mined for diseases, findings, and medications; extracted insights are persisted and fed back into future queries
-- **Conversational memory** — the memory agent retrieves the latest summary and all profile insights before each Gemini call, giving the assistant long-term patient context
-- **Pre-generation safety validation** — the validator agent blocks harmful, illegal, or non-medical requests before they reach Gemini
+- **Conversational memory** — the patient context tool retrieves the latest summary and all profile insights, giving the assistant long-term patient context
+- **Pre-generation safety validation** — the validator agent blocks harmful, illegal, or non-medical requests before they reach the manager agent
 - **Post-generation guardrail** — a safety reviewer softens definitive diagnostic claims, removes dosage recommendations, and appends an AI disclaimer
-- **Advanced context-engineered prompts** — every agent uses structured role framing, explicit safety boundaries, chain-of-thought protocols, and structured output schemas
+- **Advanced context-engineered prompts** — every agent uses structured role framing, few-shot examples, decision trees, explicit safety boundaries, and structured output schemas
 - **Full Arabic + English support** — Gemini detects language automatically; the Streamlit UI includes RTL CSS for Arabic display
 - **Docker Compose stack** — PostgreSQL, FastAPI backend, and Streamlit frontend start with a single command
 
@@ -24,7 +25,8 @@ A **multimodal medical AI assistant** that accepts text, images, and PDF reports
 |-------|-----------|-------|
 | Frontend | Streamlit 1.35 | Chat + Profile views, RTL Arabic CSS |
 | Backend | FastAPI 0.111 | Async routers, Pydantic v2 schemas |
-| AI Model | Google Gemini 2.5 Flash | `thinking_budget=-1`, streaming responses |
+| Agent Framework | LangGraph + LangChain | ReAct manager agent with specialist tools |
+| AI Model | Google Gemini 2.5 Flash | Via langchain-google-genai, tool calling enabled |
 | PDF Extraction | PyMuPDF (fitz) 1.24 | Local text extraction, no external API |
 | Web Search | DuckDuckGo Search 5.3 | Free, no API key required |
 | Database | PostgreSQL 15 | Docker-managed, JSONB columns |
@@ -44,11 +46,11 @@ graph LR
     subgraph Backend
         API[FastAPI Server]
         VP[Validator]
-        MA[Memory Agent]
-        CO[Coordinator]
-        IA[Image Agent]
-        RA[Report Agent]
-        RT[Retrieval Agent]
+        MA[Manager Agent]
+        S1[Search Tool]
+        S2[Image Tool]
+        S3[Report Tool]
+        S4[Context Tool]
         PE[Profile Extractor]
         GR[Guardrail]
     end
@@ -64,19 +66,19 @@ graph LR
 
     API --> VP
     VP --> MA
-    MA --> CO
-    CO --> IA
-    CO --> RA
-    CO --> RT
-    IA --> GM
-    RA --> GM
-    RT --> DD
-    RT --> GM
-    CO --> PE
+    MA --> S1
+    MA --> S2
+    MA --> S3
+    MA --> S4
+    S1 --> DD
+    S1 --> GM
+    S2 --> GM
+    S3 --> GM
+    S4 --> PG
+    MA --> PE
     PE --> GM
-    CO --> GR
+    MA --> GR
     GR --> GM
-    MA --> PG
     PE --> PG
 
     style Frontend fill:#e3f2fd,stroke:#1565c0,color:#000

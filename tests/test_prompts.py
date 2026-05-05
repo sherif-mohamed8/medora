@@ -6,20 +6,19 @@ safety boundaries, language handling, disclaimers, and routing clarity.
 
 import pytest
 
+from backend.agents.guardrail import SYSTEM_PROMPT as GUARDRAIL_PROMPT
 from backend.agents.manager import MANAGER_PROMPT
 from backend.agents.tools import (
-    RETRIEVAL_PROMPT,
     IMAGE_PROMPT,
-    REPORT_PROMPT,
     MEMORY_PROMPT,
-    search_medical_information,
+    REPORT_PROMPT,
+    RETRIEVAL_PROMPT,
     analyze_medical_image,
     analyze_medical_report,
     get_patient_context,
+    search_medical_information,
 )
-from backend.agents.guardrail import SYSTEM_PROMPT as GUARDRAIL_PROMPT
 from backend.agents.validator import SYSTEM_PROMPT as VALIDATOR_PROMPT
-
 
 # ── Fixtures: collect all prompts for parametrized tests ────────────────────
 
@@ -78,9 +77,9 @@ class TestRequiredSections:
         ids=list(PROMPTS_WITH_SAFETY.keys()),
     )
     def test_contains_safety_boundaries(self, name, prompt):
-        assert (
-            "## Safety Boundaries" in prompt
-        ), f"{name} prompt missing '## Safety Boundaries' section"
+        assert "## Safety Boundaries" in prompt, (
+            f"{name} prompt missing '## Safety Boundaries' section"
+        )
 
 
 # ── 2. Safety rules ───────────────────────────────────────────────────────
@@ -109,9 +108,9 @@ class TestSafetyRules:
     )
     def test_mentions_no_prescriptions(self, name, prompt):
         lower = prompt.lower()
-        assert (
-            "dosage" in lower or "medications" in lower or "prescriptions" in lower
-        ), f"{name} prompt does not mention prohibition on prescriptions/dosages"
+        assert "dosage" in lower or "medications" in lower or "prescriptions" in lower, (
+            f"{name} prompt does not mention prohibition on prescriptions/dosages"
+        )
 
     def test_guardrail_has_three_passes(self):
         assert "Pass 1" in GUARDRAIL_PROMPT
@@ -164,9 +163,9 @@ class TestLanguageHandling:
         ids=list(PROMPTS_WITH_LANGUAGE.keys()),
     )
     def test_has_language_handling_section(self, name, prompt):
-        assert (
-            "## Language" in prompt or "## Language Handling" in prompt
-        ), f"{name} prompt missing Language Handling section"
+        assert "## Language" in prompt or "## Language Handling" in prompt, (
+            f"{name} prompt missing Language Handling section"
+        )
 
 
 # ── 4. Required disclaimer ────────────────────────────────────────────────
