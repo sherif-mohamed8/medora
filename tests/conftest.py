@@ -1,4 +1,8 @@
-"""Shared fixtures for the Medical AI Assistant test suite."""
+"""Shared fixtures for the Medical AI Assistant test suite.
+
+Uses SQLite in-memory so that no external PostgreSQL instance is required.
+Tables are created before and dropped after each test to guarantee isolation.
+"""
 
 from collections.abc import AsyncGenerator
 
@@ -9,20 +13,23 @@ from backend.models.interaction import Interaction
 from backend.models.memory import MedicalMemory
 from backend.models.profile_insight import ProfileInsight
 from backend.models.user import User
+from backend.services.db import Base
 
-TEST_DATABASE_URL = "postgresql+asyncpg://postgres:secret@localhost:5432/medical_ai_test"
+SQLALCHEMY_DATABASE_URL = "sqlite+aiosqlite://"
 
 
 @pytest_asyncio.fixture
 async def test_engine():
-    """Create a fresh engine for each test to avoid event-loop conflicts."""
+    """Create a fresh in-memory SQLite engine for each test."""
     engine = create_async_engine(
-        TEST_DATABASE_URL,
+        SQLALCHEMY_DATABASE_URL,
         echo=False,
-        pool_size=2,
-        max_overflow=0,
     )
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
     yield engine
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.drop_all)
     await engine.dispose()
 
 

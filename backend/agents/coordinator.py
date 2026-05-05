@@ -1,40 +1,33 @@
-"""Chat orchestration agent that routes messages to specialist agents.
+"""Manager agent coordinator that routes via LangGraph ReAct agent.
 
-Validates input, retrieves memory context, dispatches to the appropriate
-specialist (image, report, or retrieval), extracts profile insights,
-applies guardrails, and persists the interaction.
+Validates input, runs the manager agent (which decides which tools
+to call based on the user's message content), applies guardrails,
+extracts insights, and persists the interaction.
 """
 
-import time
+import asyncio
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.agents.context import request_context
 from backend.agents.guardrail import filter_response
-from backend.models.user import User
-from backend.agents.image_agent import analyze_image
+from backend.agents.manager import get_manager_agent
 from backend.agents.memory_agent import get_memory, save_memory
 from backend.agents.profile_extractor import extract_insights, save_insights
-from backend.agents.report_agent import analyze_report
-from backend.agents.retrieval_agent import search_and_answer
 from backend.agents.validator import validate
 from backend.models.interaction import Interaction
+from backend.models.user import User
 
 
-def detect_agent(file_type: str | None, message: str) -> str:
-    """Determine which specialist agent should handle the request.
-
-    Args:
-        file_type: MIME type of the uploaded file, or None.
-        message: The user's text message.
-
-    Returns:
-        One of "image", "report", or "retrieval".
-    """
-    if file_type and file_type.startswith("image/"):
-        return "image"
-    if file_type and file_type == "application/pdf":
-        return "report"
-    return "retrieval"
+def _extract_tool_names(messages: list) -> list[str]:
+    """Extract unique tool names from the agent's message history."""
+    names = set()
+    for msg in messages:
+        if hasattr(msg, "tool_calls") and msg.tool_calls:
+            for tc in msg.tool_calls:
+                names.add(tc["name"])
+    return sorted(names)
 
 
 async def process_chat(
@@ -44,11 +37,7 @@ async def process_chat(
     file_type: str | None,
     db: AsyncSession,
 ) -> dict:
-    """End-to-end processing of a single chat turn.
-
-    Validates the message, retrieves memory context, routes to the
-    appropriate specialist agent, extracts insights, applies safety
-    guardrails, persists memory, and logs the interaction.
+    """End-to-end processing of a single chat turn via the manager agent.
 
     Args:
         user_id: ID of the user making the request.
@@ -61,14 +50,12 @@ async def process_chat(
         A dict with keys: response, agent_used, insights_saved, warning.
     """
     # 0. Ensure user exists
-    from sqlalchemy import select
-
     existing = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
     if not existing:
         db.add(User(id=user_id, name=f"Patient {user_id}"))
         await db.commit()
 
-    # 1. Validate
+    # 1. Validate input
     is_safe = await validate(message)
     if not is_safe:
         return {
@@ -78,45 +65,50 @@ async def process_chat(
             "warning": "AI-generated. Not a diagnosis.",
         }
 
-    # 2. Get memory context
+    # 2. Pre-fetch memory context for tools
     memory_context = await get_memory(user_id, db)
 
-    # 3. Detect intent and route
-    agent_name = detect_agent(file_type, message)
+    # 3. Set request context for tools to access
+    request_context.set({
+        "db": db,
+        "user_id": user_id,
+        "file_bytes": file_bytes,
+        "file_type": file_type,
+        "memory_context": memory_context,
+    })
 
-    # Rate limit: 2s between Gemini calls (free tier)
-    time.sleep(2)
+    # 4. Build the user message for the agent
+    user_content = message
+    if file_bytes and file_type:
+        file_desc = "image" if file_type.startswith("image/") else "PDF document"
+        user_content = f"{message}\n\n[User uploaded a {file_desc} file of type: {file_type}. Use the appropriate tool to analyze it.]"
 
-    # 4. Run specialist agent
-    if agent_name == "image" and file_bytes:
-        agent_response = await analyze_image(file_bytes, message, file_type)
-        source = "image"
-    elif agent_name == "report" and file_bytes:
-        agent_response = await analyze_report(file_bytes, message)
-        source = "report"
-    else:
-        # Inject memory context into retrieval queries
-        enriched_message = message
-        if memory_context:
-            enriched_message = f"{memory_context}\n\n## Current Question\n{message}"
-        agent_response = await search_and_answer(enriched_message)
-        source = "chat"
+    # 5. Run the manager agent
+    agent = get_manager_agent()
+    result = await agent.ainvoke(
+        {"messages": [{"role": "user", "content": user_content}]},
+    )
 
-    # 5. Extract insights (fire-and-forget style, but we await for consistency)
-    time.sleep(2)
+    agent_response = result["messages"][-1].content
+
+    # 6. Determine which tools were used
+    tool_names = _extract_tool_names(result["messages"])
+    agent_used = "+".join(tool_names) if tool_names else "direct"
+
+    # 7. Guardrail
+    await asyncio.sleep(2)
+    safe_response = await filter_response(agent_response)
+
+    # 8. Extract insights
     insights = {}
     insights_count = 0
     try:
-        insights = await extract_insights(agent_response, source)
-        insights_count = await save_insights(user_id, insights, source, db)
+        insights = await extract_insights(safe_response, agent_used)
+        insights_count = await save_insights(user_id, insights, agent_used, db)
     except Exception:
-        pass  # Non-critical — don't block the response
+        pass
 
-    # 6. Guardrail
-    time.sleep(2)
-    safe_response = await filter_response(agent_response)
-
-    # 7. Save memory
+    # 9. Save memory
     conditions = insights.get("diseases", []) if insights_count else []
     findings_list = insights.get("findings", []) if insights_count else []
     await save_memory(
@@ -127,11 +119,11 @@ async def process_chat(
         db=db,
     )
 
-    # 8. Log interaction
+    # 10. Log interaction
     interaction = Interaction(
         user_id=user_id,
         message_snippet=message[:100],
-        agent_used=agent_name,
+        agent_used=agent_used,
         response_snippet=safe_response[:100],
     )
     db.add(interaction)
@@ -139,7 +131,7 @@ async def process_chat(
 
     return {
         "response": safe_response,
-        "agent_used": agent_name,
+        "agent_used": agent_used,
         "insights_saved": insights_count,
         "warning": "AI-generated. Not a diagnosis.",
     }
