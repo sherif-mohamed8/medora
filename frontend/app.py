@@ -1,5 +1,7 @@
 """Streamlit frontend for Medora — ChatGPT-style Medical AI Assistant."""
 
+import os
+
 import requests
 import streamlit as st
 
@@ -14,7 +16,7 @@ st.set_page_config(
 if "user_id" not in st.session_state:
     st.session_state.user_id = 1
 if "api_base" not in st.session_state:
-    st.session_state.api_base = "http://localhost:8000"
+    st.session_state.api_base = os.environ.get("API_BASE_URL", "http://localhost:8000")
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
