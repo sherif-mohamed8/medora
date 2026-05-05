@@ -1,5 +1,9 @@
 """Tests for the centralized configuration module."""
 
+import os
+
+import pytest
+
 from backend.config import (
     API_HOST,
     API_PORT,
@@ -17,6 +21,10 @@ class TestConfig:
         assert DATABASE_URL is not None
         assert "postgresql" in DATABASE_URL
 
+    @pytest.mark.skipif(
+        not os.environ.get("GEMINI_API_KEY"),
+        reason="GEMINI_API_KEY not set — skipping key validation",
+    )
     def test_gemini_api_key_loaded(self):
         assert GEMINI_API_KEY != ""
         assert GEMINI_API_KEY != "your_key_here"
