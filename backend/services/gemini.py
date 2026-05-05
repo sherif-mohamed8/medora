@@ -36,7 +36,7 @@ def stream_text(contents: list, system_prompt: str = None) -> str:
         The concatenated text of all streamed chunks.
     """
     config = types.GenerateContentConfig(
-        thinking_config=types.ThinkingConfig(thinking_budget=-1),
+        thinking_config=types.ThinkingConfig(include_thoughts=True),
         system_instruction=system_prompt,
     )
     full = ""
