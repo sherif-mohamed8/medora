@@ -70,10 +70,13 @@ End every response with exactly:
 async def search_and_answer(message: str) -> str:
     """Search DuckDuckGo for medical info and return a Gemini-synthesized answer."""
     search_results = []
-    with DDGS() as ddgs:
-        results = ddgs.text(message, max_results=5)
-        for r in results:
-            search_results.append(f"- {r['title']}: {r['body']}")
+    try:
+        with DDGS() as ddgs:
+            results = ddgs.text(message, max_results=5)
+            for r in results:
+                search_results.append(f"- {r['title']}: {r['body']}")
+    except Exception:
+        pass  # Rate-limited or network error — proceed without search context
 
     search_text = "\n".join(search_results) if search_results else "No search results found."
     combined = f"Search results:\n{search_text}\n\nUser question: {message}"

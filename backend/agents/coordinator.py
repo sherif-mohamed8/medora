@@ -10,6 +10,7 @@ import time
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.agents.guardrail import filter_response
+from backend.models.user import User
 from backend.agents.image_agent import analyze_image
 from backend.agents.memory_agent import get_memory, save_memory
 from backend.agents.profile_extractor import extract_insights, save_insights
@@ -59,6 +60,14 @@ async def process_chat(
     Returns:
         A dict with keys: response, agent_used, insights_saved, warning.
     """
+    # 0. Ensure user exists
+    from sqlalchemy import select
+
+    existing = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    if not existing:
+        db.add(User(id=user_id, name=f"Patient {user_id}"))
+        await db.commit()
+
     # 1. Validate
     is_safe = await validate(message)
     if not is_safe:

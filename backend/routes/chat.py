@@ -30,6 +30,11 @@ async def chat(
         result = await process_chat(user_id, message, file_bytes, file_type, db)
     except Exception as e:
         traceback.print_exc()
-        raise HTTPException(status_code=500, detail=str(e)) from e
+        return ChatResponse(
+            response=f"I encountered an error processing your request. Please try again. Error: {e}",
+            agent_used="error",
+            insights_saved=0,
+            warning="AI-generated. Not a diagnosis.",
+        )
 
     return ChatResponse(**result)
