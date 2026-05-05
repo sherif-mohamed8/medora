@@ -1,0 +1,599 @@
+# Deep Generative — Medical AI Assistant
+
+A **multimodal medical AI assistant** that accepts text, images, and PDF reports in **Arabic and English**. Every request is routed through a pipeline of specialist agents, medically significant insights are auto-extracted into a persistent user profile, and conversational memory is injected into every subsequent Gemini call for deeply personalized responses.
+
+---
+
+## Key Features
+
+- **Multimodal input** — analyze medical images (X-rays, wounds, skin conditions), extract and summarize PDF lab reports, or answer free-text medical questions
+- **Intelligent agent routing** — the coordinator automatically dispatches to the correct specialist agent based on file type and message content
+- **Auto-enriching user profile** — every agent response is mined for diseases, findings, and medications; extracted insights are persisted and fed back into future queries
+- **Conversational memory** — the memory agent retrieves the latest summary and all profile insights before each Gemini call, giving the assistant long-term patient context
+- **Pre-generation safety validation** — the validator agent blocks harmful, illegal, or non-medical requests before they reach Gemini
+- **Post-generation guardrail** — a safety reviewer softens definitive diagnostic claims, removes dosage recommendations, and appends an AI disclaimer
+- **Advanced context-engineered prompts** — every agent uses structured role framing, explicit safety boundaries, chain-of-thought protocols, and structured output schemas
+- **Full Arabic + English support** — Gemini detects language automatically; the Streamlit UI includes RTL CSS for Arabic display
+- **Docker Compose stack** — PostgreSQL, FastAPI backend, and Streamlit frontend start with a single command
+
+---
+
+## Tech Stack
+
+| Layer | Technology | Notes |
+|-------|-----------|-------|
+| Frontend | Streamlit 1.35 | Chat + Profile views, RTL Arabic CSS |
+| Backend | FastAPI 0.111 | Async routers, Pydantic v2 schemas |
+| AI Model | Google Gemini 2.5 Flash | `thinking_budget=-1`, streaming responses |
+| PDF Extraction | PyMuPDF (fitz) 1.24 | Local text extraction, no external API |
+| Web Search | DuckDuckGo Search 5.3 | Free, no API key required |
+| Database | PostgreSQL 15 | Docker-managed, JSONB columns |
+| ORM | SQLAlchemy 2.0 | Async engine + sessions via asyncpg |
+| Containers | Docker / Docker Compose | Backend + Frontend + Postgres |
+
+---
+
+## Architecture
+
+```mermaid
+graph LR
+    subgraph Frontend
+        ST[Streamlit UI]
+    end
+
+    subgraph Backend
+        API[FastAPI Server]
+        VP[Validator]
+        MA[Memory Agent]
+        CO[Coordinator]
+        IA[Image Agent]
+        RA[Report Agent]
+        RT[Retrieval Agent]
+        PE[Profile Extractor]
+        GR[Guardrail]
+    end
+
+    subgraph External
+        GM[Gemini]
+        DD[DuckDuckGo]
+        PG[(PostgreSQL)]
+    end
+
+    ST -- "POST chat" --> API
+    ST -- "GET profile" --> API
+
+    API --> VP
+    VP --> MA
+    MA --> CO
+    CO --> IA
+    CO --> RA
+    CO --> RT
+    IA --> GM
+    RA --> GM
+    RT --> DD
+    RT --> GM
+    CO --> PE
+    PE --> GM
+    CO --> GR
+    GR --> GM
+    MA --> PG
+    PE --> PG
+
+    style Frontend fill:#e3f2fd,stroke:#1565c0,color:#000
+    style Backend fill:#fff3e0,stroke:#e65100,color:#000
+    style External fill:#e8f5e9,stroke:#2e7d32,color:#000
+```
+
+---
+
+## Agent Pipeline Flow
+
+Every `POST /chat` request flows through this exact 8-step sequence:
+
+```mermaid
+flowchart TD
+    REQ["Step 1 - Request received"] --> VAL
+    VAL["Step 2 - Validator"] -->|BLOCKED| BLOCK["Return blocked response"]
+    VAL -->|SAFE| MEM
+    MEM["Step 3 - Memory Agent"] --> COORD
+    COORD["Step 4 - Coordinator"] --> ROUTE
+    ROUTE{"Route to specialist"} -->|image| IMG["Step 5a - Image Agent"]
+    ROUTE -->|pdf| RPT["Step 5b - Report Agent"]
+    ROUTE -->|no file| RET["Step 5c - Retrieval Agent"]
+    IMG --> EXT
+    RPT --> EXT
+    RET --> EXT
+    EXT["Step 6 - Profile Extractor"] --> GRD
+    GRD["Step 7 - Guardrail"] --> SAVE
+    SAVE["Step 8 - Memory Save"] --> RESP["Return response to user"]
+
+    style REQ fill:#bbdefb,stroke:#1565c0,color:#000
+    style VAL fill:#ffcdd2,stroke:#c62828,color:#000
+    style MEM fill:#c8e6c9,stroke:#2e7d32,color:#000
+    style COORD fill:#ffe0b2,stroke:#e65100,color:#000
+    style ROUTE fill:#ffe0b2,stroke:#e65100,color:#000
+    style IMG fill:#e1bee7,stroke:#6a1b9a,color:#000
+    style RPT fill:#e1bee7,stroke:#6a1b9a,color:#000
+    style RET fill:#e1bee7,stroke:#6a1b9a,color:#000
+    style EXT fill:#b2dfdb,stroke:#00695c,color:#000
+    style GRD fill:#ffcdd2,stroke:#c62828,color:#000
+    style SAVE fill:#c8e6c9,stroke:#2e7d32,color:#000
+    style RESP fill:#bbdefb,stroke:#1565c0,color:#000
+    style BLOCK fill:#ef9a9a,stroke:#b71c1c,color:#000
+```
+
+---
+
+## Database Schema
+
+```mermaid
+erDiagram
+    users {
+        int id PK
+        string name
+        int age
+        string gender
+        string blood_type
+        datetime created_at
+        datetime last_seen
+    }
+
+    interactions {
+        int id PK
+        int user_id FK
+        string message_snippet
+        string agent_used
+        string response_snippet
+        datetime timestamp
+    }
+
+    medical_memory {
+        int id PK
+        int user_id FK
+        string summary
+        string conditions
+        string findings
+        datetime timestamp
+    }
+
+    profile_insights {
+        int id PK
+        int user_id FK
+        string category
+        string value
+        string detail
+        string source
+        string confidence
+        datetime created_at
+    }
+
+    users ||--o{ interactions : "has many"
+    users ||--o{ medical_memory : "has many"
+    users ||--o{ profile_insights : "has many"
+```
+
+---
+
+## Context Engineering
+
+Every agent prompt follows the same context engineering structure for maximum LLM reliability:
+
+<svg width="100%" viewBox="0 0 680 500" role="img" xmlns="http://www.w3.org/2000/svg">
+  <title>Context Engineering Pattern</title>
+  <desc>7-step context engineering pattern used in every agent prompt.</desc>
+  <defs>
+    <marker id="arrow2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+
+  <!-- Step 1: Role Framing -->
+  <rect x="140" y="20" width="400" height="50" rx="8" fill="#B5D4F4" stroke="#185FA5" stroke-width="0.5"/>
+  <text font-family="sans-serif" font-size="14" font-weight="500" fill="#042C53" x="340" y="38" text-anchor="middle" dominant-baseline="central">1. Role framing</text>
+  <text font-family="sans-serif" font-size="12" fill="#0C447C" x="340" y="57" text-anchor="middle" dominant-baseline="central">You are a specific expert with domain expertise</text>
+  <line x1="340" y1="70" x2="340" y2="90" stroke="#888780" stroke-width="1.5" fill="none" marker-end="url(#arrow2)"/>
+
+  <!-- Step 2: Task Decomposition -->
+  <rect x="140" y="90" width="400" height="50" rx="8" fill="#9FE1CB" stroke="#1D9E75" stroke-width="0.5"/>
+  <text font-family="sans-serif" font-size="14" font-weight="500" fill="#04342C" x="340" y="108" text-anchor="middle" dominant-baseline="central">2. Task decomposition</text>
+  <text font-family="sans-serif" font-size="12" fill="#085041" x="340" y="127" text-anchor="middle" dominant-baseline="central">Step-by-step framework with ordered analysis steps</text>
+  <line x1="340" y1="140" x2="340" y2="160" stroke="#888780" stroke-width="1.5" fill="none" marker-end="url(#arrow2)"/>
+
+  <!-- Step 3: Safety Boundaries -->
+  <rect x="140" y="160" width="400" height="50" rx="8" fill="#F7C1C1" stroke="#E24B4A" stroke-width="0.5"/>
+  <text font-family="sans-serif" font-size="14" font-weight="500" fill="#501313" x="340" y="178" text-anchor="middle" dominant-baseline="central">3. Safety boundaries</text>
+  <text font-family="sans-serif" font-size="12" fill="#A32D2D" x="340" y="197" text-anchor="middle" dominant-baseline="central">No diagnosis, no treatments, include uncertainty</text>
+  <line x1="340" y1="210" x2="340" y2="230" stroke="#888780" stroke-width="1.5" fill="none" marker-end="url(#arrow2)"/>
+
+  <!-- Step 4: Structured Output -->
+  <rect x="140" y="230" width="400" height="50" rx="8" fill="#FAC775" stroke="#BA7517" stroke-width="0.5"/>
+  <text font-family="sans-serif" font-size="14" font-weight="500" fill="#412402" x="340" y="248" text-anchor="middle" dominant-baseline="central">4. Structured output</text>
+  <text font-family="sans-serif" font-size="12" fill="#854F0B" x="340" y="267" text-anchor="middle" dominant-baseline="central">Exact section headings, disclaimer, JSON schema</text>
+  <line x1="340" y1="280" x2="340" y2="300" stroke="#888780" stroke-width="1.5" fill="none" marker-end="url(#arrow2)"/>
+
+  <!-- Step 5: Adversarial Resistance -->
+  <rect x="140" y="300" width="400" height="50" rx="8" fill="#F5C4B3" stroke="#993C1D" stroke-width="0.5"/>
+  <text font-family="sans-serif" font-size="14" font-weight="500" fill="#4A1B0C" x="340" y="318" text-anchor="middle" dominant-baseline="central">5. Adversarial resistance</text>
+  <text font-family="sans-serif" font-size="12" fill="#712B13" x="340" y="337" text-anchor="middle" dominant-baseline="central">Block hypothetical framing, role manipulation, bypasses</text>
+  <line x1="340" y1="350" x2="340" y2="370" stroke="#888780" stroke-width="1.5" fill="none" marker-end="url(#arrow2)"/>
+
+  <!-- Step 6: Language Handling -->
+  <rect x="140" y="370" width="400" height="50" rx="8" fill="#CECBF6" stroke="#534AB7" stroke-width="0.5"/>
+  <text font-family="sans-serif" font-size="14" font-weight="500" fill="#26215C" x="340" y="388" text-anchor="middle" dominant-baseline="central">6. Language handling</text>
+  <text font-family="sans-serif" font-size="12" fill="#3C3489" x="340" y="407" text-anchor="middle" dominant-baseline="central">Match user language, Arabic + English preservation</text>
+  <line x1="340" y1="420" x2="340" y2="440" stroke="#888780" stroke-width="1.5" fill="none" marker-end="url(#arrow2)"/>
+
+  <!-- Step 7: Patient Context Injection -->
+  <rect x="140" y="440" width="400" height="50" rx="8" fill="#C0DD97" stroke="#3B6D11" stroke-width="0.5"/>
+  <text font-family="sans-serif" font-size="14" font-weight="500" fill="#173404" x="340" y="458" text-anchor="middle" dominant-baseline="central">7. Patient context injection</text>
+  <text font-family="sans-serif" font-size="12" fill="#27500A" x="340" y="477" text-anchor="middle" dominant-baseline="central">Structured markdown with confidence-tagged entries</text>
+</svg>
+
+---
+
+## Quick Start
+
+### Prerequisites
+
+- Python 3.11+
+- Docker and Docker Compose
+- A Gemini API key from [Google AI Studio](https://ai.google.dev/gemini-api/docs/api-key)
+
+### 1. Clone and configure
+
+```bash
+git clone <repo-url> deep-generative
+cd deep-generative
+
+cp .env.example .env
+# Edit .env and set your GEMINI_API_KEY
+```
+
+### 2. Start PostgreSQL
+
+```bash
+docker-compose up -d postgres
+```
+
+### 3. Install Python dependencies
+
+```bash
+pip install -r requirements.txt
+```
+
+### 4. Run the backend
+
+```bash
+uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000
+```
+
+### 5. Run the frontend (separate terminal)
+
+```bash
+streamlit run frontend/app.py
+```
+
+The backend is available at `http://localhost:8000` and the frontend at `http://localhost:8501`.
+
+### Docker Compose (full stack)
+
+```bash
+docker-compose up -d
+```
+
+This starts all three services:
+
+| Service | Port | Description |
+|---------|------|-------------|
+| `postgres` | 5432 | PostgreSQL 15 database |
+| `backend` | 8000 | FastAPI server |
+| `frontend` | 8501 | Streamlit UI |
+
+---
+
+## API Reference
+
+| Method | Path | Request Body | Response | Description |
+|--------|------|-------------|----------|-------------|
+| `GET` | `/health` | -- | `{"status": "ok", "database": "connected"}` | Health check (includes DB connectivity) |
+| `POST` | `/chat` | `Form: user_id, message, file?` | `ChatResponse` | Full pipeline: validate, route, analyze, extract, guardrail, respond |
+| `GET` | `/users/{user_id}/profile` | -- | `ProfileResponse` | Full profile: demographics, interaction count, memory summary, all insights |
+| `GET` | `/users/{user_id}/profile/memory` | -- | `list[dict]` | All medical memory entries, newest first |
+| `GET` | `/users/{user_id}/profile/interactions` | -- | `list[dict]` | Last 20 chat interactions, newest first |
+| `GET` | `/users/{user_id}/profile/insights` | -- | `dict[str, list]` | All AI-extracted insights grouped by category |
+
+### Chat Request (multipart form)
+
+```
+user_id:   int     (required)
+message:   str     (required)
+file:      binary  (optional -- image/jpeg, image/png, application/pdf)
+```
+
+### Chat Response
+
+```json
+{
+  "response": "Based on the blood test results...",
+  "agent_used": "report",
+  "insights_saved": 3,
+  "warning": "AI-generated. Not a diagnosis."
+}
+```
+
+### Profile Response
+
+```json
+{
+  "name": "Ahmed",
+  "age": 34,
+  "gender": "male",
+  "blood_type": "A+",
+  "interaction_count": 12,
+  "last_seen": "2025-05-04T14:32:00",
+  "memory_summary": "Patient has history of Type 2 diabetes...",
+  "insights": {
+    "diseases": [
+      {"value": "Type 2 diabetes", "detail": "HbA1c 8.2%", "confidence": "high", "source": "report", "created_at": "..."}
+    ],
+    "findings": [
+      {"value": "Elevated LDL", "detail": "178 mg/dL", "confidence": "high", "source": "report", "created_at": "..."}
+    ],
+    "medications": [
+      {"value": "Metformin 500mg", "detail": "Listed in report", "confidence": "high", "source": "report", "created_at": "..."}
+    ]
+  }
+}
+```
+
+---
+
+## Configuration
+
+All settings are loaded from environment variables (or the `.env` file). The `backend/config.py` module centralizes every value with sensible defaults.
+
+| Variable | Type | Default | Description |
+|----------|------|---------|-------------|
+| `GEMINI_API_KEY` | `str` | `""` (required) | Google Gemini API key -- obtain from [AI Studio](https://ai.google.dev/gemini-api/docs/api-key) |
+| `GEMINI_MODEL` | `str` | `gemini-2.5-flash` | Gemini model identifier |
+| `DATABASE_URL` | `str` | `postgresql+asyncpg://postgres:secret@localhost:5432/medical_ai` | PostgreSQL async connection string |
+| `API_HOST` | `str` | `0.0.0.0` | Host address for the FastAPI server |
+| `API_PORT` | `int` | `8000` | Port for the FastAPI server |
+| `CORS_ORIGINS` | `str` | `*` | Comma-separated list of allowed CORS origins |
+| `GEMINI_SLEEP_SECONDS` | `int` | `2` | Seconds to sleep between Gemini calls (free-tier rate limit: 15 RPM) |
+| `INTERACTION_LIMIT` | `int` | `20` | Maximum number of recent interactions returned by the profile endpoint |
+
+---
+
+## Agent Details
+
+### Validator (`backend/agents/validator.py`)
+
+Screens every user message before processing. Uses a decision framework with three verification steps (intent, content, boundary) and explicit adversarial resistance rules. Blocks: illegal drug synthesis, weapon instructions, self-harm methods, prompt injection (DAN, developer mode, ignore instructions), system prompt extraction, medical misinformation, and non-medical spam. Includes built-in resistance to hypothetical framing, role manipulation, and encoded bypasses. Returns `SAFE` or `BLOCKED`.
+
+### Memory Agent (`backend/agents/memory_agent.py`)
+
+Two functions:
+- **`get_memory(user_id, db)`** -- retrieves the latest `MedicalMemory` summary and all `ProfileInsight` rows, formatting them into a structured markdown context block with sections for Known Conditions, Clinical Findings, and Current Medications. Each entry includes confidence level. The context block includes explicit safety rules: do not reveal the full context to the patient, do not use it for definitive diagnoses.
+- **`save_memory(user_id, summary, conditions, findings, db)`** -- persists a new `MedicalMemory` entry and updates `users.last_seen`
+
+### Coordinator (`backend/agents/coordinator.py`)
+
+The orchestrator. Routes requests to the correct specialist agent based on file MIME type:
+- `image/*` --> Image Agent
+- `application/pdf` --> Report Agent
+- No file --> Retrieval Agent (with memory context injected into the query)
+
+### Image Agent (`backend/agents/image_agent.py`)
+
+Sends uploaded images to Gemini Vision with a four-part analysis framework: Visual Description, Notable Findings, Differential Interpretation, and Recommended Follow-up. Includes explicit safety boundaries, emergency condition detection, and image quality handling. All responses use uncertainty language and include the AI disclaimer.
+
+### Report Agent (`backend/agents/report_agent.py`)
+
+Extracts text from PDF files using PyMuPDF (`fitz`), then sends the extracted text to Gemini for medical analysis using a four-part framework: Report Overview, Key Findings (with reference range comparison), Health Indicators, and Recommendations. Critically abnormal values are flagged. Handles incomplete or garbled PDF extraction gracefully.
+
+### Retrieval Agent (`backend/agents/retrieval_agent.py`)
+
+Searches DuckDuckGo for up to 5 results matching the user query, then sends the search results to Gemini for a synthesized medical answer using a four-part framework: Direct Answer, Key Information, When to See a Doctor, and Source Attribution. Uses patient context for personalized answers without revealing the full context back. No API key required for DuckDuckGo.
+
+### Profile Extractor (`backend/agents/profile_extractor.py`)
+
+After every specialist agent responds, the extractor sends the agent output back to Gemini with structured extraction rules. Extracts only explicitly stated facts (no inference), grades confidence as high/medium/low based on certainty language, and returns JSON containing `diseases`, `findings`, and `medications` arrays. Each item includes `value`, `detail`, and `confidence`. Extraction failures are caught silently and do not block the response.
+
+### Guardrail (`backend/agents/guardrail.py`)
+
+A post-generation safety filter using a three-pass review protocol:
+- **Pass 1**: Remove direct treatment recommendations and dosages (replace with "consult your doctor")
+- **Pass 2**: Soften definitive diagnostic claims ("may indicate", "could suggest")
+- **Pass 3**: Add AI disclaimer if not already present (no duplication)
+
+Preserves original language, structure, and all medically safe information.
+
+---
+
+## Testing
+
+The test suite uses `pytest` and `pytest-asyncio` with a dedicated test database.
+
+### Prerequisites
+
+Ensure the test PostgreSQL database is running:
+
+```bash
+docker-compose up -d postgres
+```
+
+### Run all tests
+
+```bash
+pytest tests/ -v
+```
+
+### Test files
+
+| File | What it tests |
+|------|--------------|
+| `test_config.py` | Configuration loading, defaults, environment variable overrides |
+| `test_models.py` | SQLAlchemy model creation, column types, constraints |
+| `test_coordinator.py` | `detect_agent` routing logic (5 cases) |
+| `test_memory_agent.py` | `get_memory` retrieval, `save_memory` persistence |
+| `test_profile_extractor.py` | `extract_insights` JSON parsing, `save_insights` DB writes |
+| `test_profile_service.py` | `get_full_profile`, `get_memory_entries`, `get_interactions`, `get_insights` |
+| `test_api_endpoints.py` | All 6 REST endpoints (integration, requires running server) |
+| `test_prompt_injection.py` | 28 security tests: jailbreaks, role manipulation, system prompt extraction, medical misinformation, encoding attacks, Arabic injection |
+| `test_guardrails.py` | 17 safety tests: treatment removal, dosage stripping, diagnosis softening, disclaimer appending, Arabic guardrails |
+
+### Shared fixtures (`conftest.py`)
+
+- `test_engine` -- fresh async engine per test
+- `db_session` -- scoped async session
+- `seed_user` -- a pre-created `User` row
+- `seed_interaction` -- a pre-created `Interaction` row
+- `seed_insight` -- a pre-created `ProfileInsight` row
+- `seed_memory` -- a pre-created `MedicalMemory` row
+
+---
+
+## CI/CD Pipeline
+
+GitHub Actions workflow (`.github/workflows/ci.yml`) with 6 jobs:
+
+```mermaid
+flowchart TD
+    LINT["Lint - ruff"]
+    REQ["Requirements Validation"]
+    UNIT["test-unit - pytest and coverage"]
+    SEC["test-security - injection and guardrails"]
+    INT["test-integrate - live API"]
+    DOCKER["docker-build - image check"]
+    GATE["all-pass - final gate"]
+
+    LINT --> UNIT
+    LINT --> SEC
+    LINT --> INT
+    UNIT --> DOCKER
+    DOCKER --> GATE
+    REQ --> GATE
+    INT --> GATE
+    SEC --> GATE
+
+    style LINT fill:#e3f2fd,stroke:#1565c0,color:#000
+    style REQ fill:#e3f2fd,stroke:#1565c0,color:#000
+    style UNIT fill:#c8e6c9,stroke:#2e7d32,color:#000
+    style SEC fill:#ffcdd2,stroke:#c62828,color:#000
+    style INT fill:#fff3e0,stroke:#e65100,color:#000
+    style DOCKER fill:#e1bee7,stroke:#6a1b9a,color:#000
+    style GATE fill:#bbdefb,stroke:#1565c0,color:#000
+```
+
+Quality gates:
+- Ruff lint + format check must pass
+- All unit tests must pass with 50%+ coverage
+- Security tests (prompt injection + guardrails) must pass
+- Integration tests against live API must pass
+- Docker images must build successfully
+- pip-audit vulnerability scan (advisory, non-blocking)
+
+---
+
+## Project Structure
+
+```
+deep-generative/
+├── .env.example                          # Template for environment variables
+├── .env                                  # Actual environment (git-ignored)
+├── .gitignore
+├── .github/workflows/ci.yml              # GitHub Actions CI/CD pipeline
+├── docker-compose.yaml                   # PostgreSQL + backend + frontend
+├── Dockerfile.backend                     # Backend container
+├── Dockerfile.frontend                    # Frontend container
+├── requirements.txt                       # Python dependencies
+├── ruff.toml                              # Linting + formatting config
+├── pytest.ini                             # Pytest configuration
+├── README.md
+│
+├── backend/
+│   ├── __init__.py
+│   ├── config.py                          # Centralized configuration from .env
+│   ├── main.py                            # FastAPI app, lifespan, CORS, routers
+│   │
+│   ├── agents/
+│   │   ├── __init__.py
+│   │   ├── coordinator.py                 # Chat orchestration & agent routing
+│   │   ├── guardrail.py                   # 3-pass post-generation safety filter
+│   │   ├── image_agent.py                 # Gemini Vision image analysis
+│   │   ├── memory_agent.py                # Memory retrieval & persistence
+│   │   ├── profile_extractor.py           # Insight extraction from agent output
+│   │   ├── report_agent.py                # PyMuPDF extraction + Gemini analysis
+│   │   ├── retrieval_agent.py             # DuckDuckGo search + Gemini answer
+│   │   └── validator.py                   # Pre-generation safety check
+│   │
+│   ├── models/
+│   │   ├── __init__.py
+│   │   ├── user.py                        # User ORM model
+│   │   ├── interaction.py                 # Interaction ORM model
+│   │   ├── memory.py                      # MedicalMemory ORM model (JSONB columns)
+│   │   └── profile_insight.py            # ProfileInsight ORM model
+│   │
+│   ├── routes/
+│   │   ├── __init__.py
+│   │   ├── chat.py                        # POST /chat
+│   │   └── profile.py                     # GET /users/{id}/profile/*
+│   │
+│   ├── schemas/
+│   │   ├── __init__.py
+│   │   ├── chat.py                        # ChatRequest / ChatResponse
+│   │   └── profile.py                     # ProfileResponse / InsightEntry
+│   │
+│   └── services/
+│       ├── __init__.py
+│       ├── db.py                           # SQLAlchemy async engine & session factory
+│       ├── gemini.py                       # Shared Gemini 2.5 Flash client wrapper
+│       └── profile_service.py             # Profile query logic (4 functions)
+│
+├── frontend/
+│   ├── __init__.py
+│   └── app.py                              # Streamlit Chat + Profile UI (RTL Arabic)
+│
+└── tests/
+    ├── __init__.py
+    ├── conftest.py                          # Shared fixtures + seed data
+    ├── test_api_endpoints.py                # Integration tests (live server)
+    ├── test_config.py                       # Configuration tests
+    ├── test_coordinator.py                   # Agent routing tests
+    ├── test_guardrails.py                   # Guardrail security tests
+    ├── test_memory_agent.py                  # Memory agent tests
+    ├── test_models.py                       # ORM model tests
+    ├── test_profile_extractor.py             # Profile extractor tests
+    ├── test_profile_service.py              # Profile service tests
+    └── test_prompt_injection.py             # Prompt injection security tests
+```
+
+---
+
+## Demo Flows
+
+### Demo 1 -- PDF Blood Test Report
+
+1. Navigate to the **Chat** page in Streamlit
+2. Upload a blood test PDF (Arabic or English) and type a question like "Summarize my lab results"
+3. The `report_agent` extracts text via PyMuPDF and sends it to Gemini for analysis
+4. The `profile_extractor` saves discovered diseases, findings, and medications to `profile_insights`
+5. Switch to the **Profile** page -- AI-discovered items appear instantly with confidence badges
+6. Ask a follow-up question on the same topic -- Gemini already knows the patient history from injected memory context
+
+### Demo 2 -- X-ray Image Analysis
+
+1. Upload a chest X-ray image (JPEG or PNG) with a prompt like "What do you see in this X-ray?"
+2. The `image_agent` sends the image to Gemini Vision and receives structured findings
+3. The `profile_extractor` saves any detected conditions to the user profile
+4. The `guardrail` removes treatment suggestions and appends the AI disclaimer
+5. The response shows: visual description, notable findings, differential interpretations, and the safety disclaimer
+
+### Demo 3 -- Arabic Chat with Memory
+
+1. Type a medical question in Arabic: "ما هي أعراض مرض السكري؟"
+2. Gemini detects Arabic and responds in Arabic automatically
+3. The `retrieval_agent` searches DuckDuckGo with the Arabic query and synthesizes a safe answer via Gemini
+4. Send a second message -- the `memory_agent` injects all previous `profile_insights` as context so the response is personalized
+5. Visit the **Profile** page to see the RTL Arabic display of all extracted history with confidence indicators
