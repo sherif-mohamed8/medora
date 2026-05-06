@@ -14,6 +14,6 @@ class Interaction(Base):
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     message_snippet = Column(Text, nullable=True)
-    agent_used = Column(String(30), nullable=True)
+    agent_used = Column(String(200), nullable=True)
     response_snippet = Column(Text, nullable=True)
     timestamp = Column(DateTime, server_default=func.now())

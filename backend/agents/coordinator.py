@@ -59,7 +59,7 @@ async def process_chat(
     is_safe = await validate(message)
     if not is_safe:
         return {
-            "response": "I'm only able to help with medical and health-related questions. Could you rephrase your question so I can assist you better?",
+            "response": "I couldn't process that request. Please try rephrase your question.",
             "agent_used": "blocked",
             "insights_saved": 0,
             "warning": "AI-generated. Not a diagnosis.",

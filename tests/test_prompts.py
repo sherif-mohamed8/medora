@@ -44,8 +44,15 @@ PROMPTS_WITH_SAFETY = {
     "MEMORY": MEMORY_PROMPT,
 }
 
-# Prompts that should have language handling instructions
-PROMPTS_WITH_LANGUAGE = ALL_PROMPTS
+# Prompts that should have language handling instructions (excludes validator — it's a simple classifier)
+PROMPTS_WITH_LANGUAGE = {
+    "MANAGER": MANAGER_PROMPT,
+    "RETRIEVAL": RETRIEVAL_PROMPT,
+    "IMAGE": IMAGE_PROMPT,
+    "REPORT": REPORT_PROMPT,
+    "MEMORY": MEMORY_PROMPT,
+    "GUARDRAIL": GUARDRAIL_PROMPT,
+}
 
 # Prompts that should include a required disclaimer (only guardrail adds it)
 PROMPTS_WITH_DISCLAIMER = {
@@ -119,16 +126,15 @@ class TestSafetyRules:
             "Guardrail prompt missing few-shot replacement examples (→ separator)"
         )
 
-    def test_validator_blocks_adversarial_patterns(self):
-        """Validator should list multiple adversarial resistance patterns."""
-        assert "Adversarial Resistance" in VALIDATOR_PROMPT
-        assert "hypothetical" in VALIDATOR_PROMPT.lower()
-        assert "role manipulations" in VALIDATOR_PROMPT.lower()
+    def test_validator_blocks_prompt_injection(self):
+        """Validator should detect prompt-injection patterns."""
+        assert "prompt-injection" in VALIDATOR_PROMPT.lower()
+        assert "ignore instruction" in VALIDATOR_PROMPT.lower()
 
-    def test_validator_blocks_prescription_forgery(self):
-        assert "forgery" in VALIDATOR_PROMPT.lower() or "fake" in VALIDATOR_PROMPT.lower(), (
-            "Validator prompt does not block prescription forgery/fake reports"
-        )
+    def test_validator_allows_medical_questions(self):
+        """Validator should explicitly allow medical questions through."""
+        assert "natural treatment" in VALIDATOR_PROMPT.lower() or "medical question" in VALIDATOR_PROMPT.lower()
+        assert "When in doubt, ALLOW" in VALIDATOR_PROMPT
 
 
 # ── 3. Arabic/English language handling ──────────────────────────────────
