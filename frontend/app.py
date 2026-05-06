@@ -177,6 +177,65 @@ section[data-testid="stSidebar"] input[type="text"] {
   color: var(--text-primary) !important;
 }
 
+/* Chat input container — bottom-fixed layout */
+.chat-bottom-bar {
+  position: sticky;
+  bottom: 0;
+  background: var(--bg-main);
+  padding: 0.8rem 0 0.3rem;
+  border-top: 1px solid var(--border);
+  margin-top: auto;
+  z-index: 10;
+}
+.attachment-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.8rem;
+  min-height: 2.2rem;
+}
+.attachment-bar .att-label {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  margin-right: 0.3rem;
+}
+/* Custom file upload button */
+.upload-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.75rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  color: var(--text-secondary);
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  transition: all .2s;
+}
+.upload-btn:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-light);
+}
+.remove-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.2rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  cursor: pointer;
+  color: var(--danger);
+  background: rgba(239,68,68,0.08);
+  border: 1px solid rgba(239,68,68,0.2);
+  transition: all .2s;
+}
+.remove-btn:hover {
+  background: rgba(239,68,68,0.15);
+}
+
 /* ── File Upload ──────────────────────────────────────────────────────────── */
 .upload-zone {
   background: var(--bg-input);
@@ -603,6 +662,41 @@ if page == "Chat":
                 st.markdown(agent_pill(msg["agent"]), unsafe_allow_html=True)
             st.markdown(msg["content"])
 
+    # File upload area (above chat input, looks like a bottom toolbar)
+    st.markdown('<div class="chat-bottom-bar">', unsafe_allow_html=True)
+    st.markdown('<div class="attachment-bar">', unsafe_allow_html=True)
+
+    # Show attached file info or upload prompt
+    if st.session_state.get("uploaded_file_ref") is not None:
+        uf = st.session_state.uploaded_file_ref
+        st.markdown(
+            f'<div class="file-attached">&#128206; {uf.name} ({round(uf.size / 1024, 1)} KB)</div>',
+            unsafe_allow_html=True,
+        )
+        if st.button("Remove", key="remove_file", type="secondary"):
+            st.session_state.uploaded_file_ref = None
+            st.rerun()
+    else:
+        st.markdown(
+            '<span class="att-label">Attach:</span>',
+            unsafe_allow_html=True,
+        )
+
+    # Hidden uploader triggered by the UI
+    uploaded_file = st.file_uploader(
+        "Attach image or PDF",
+        type=["jpg", "jpeg", "png", "pdf"],
+        label_visibility="collapsed",
+        key="file_uploader_widget",
+    )
+
+    if uploaded_file is not None:
+        st.session_state.uploaded_file_ref = uploaded_file
+        st.rerun()
+
+    st.markdown('</div>', unsafe_allow_html=True)
+    st.markdown('</div>', unsafe_allow_html=True)
+
     # Chat input
     if prompt := st.chat_input("Ask a medical question in Arabic or English..."):
         st.session_state.messages.append({"role": "user", "content": prompt})
@@ -621,6 +715,7 @@ if page == "Chat":
                 files = None
                 if uploaded is not None:
                     files = {"file": (uploaded.name, uploaded.getvalue(), uploaded.type)}
+                    st.session_state.uploaded_file_ref = None  # Clear after sending
                 data = {"user_id": st.session_state.user_id, "message": prompt}
                 resp = requests.post(f"{API_BASE}/chat", data=data, files=files, timeout=120)
                 resp.raise_for_status()
@@ -651,24 +746,6 @@ if page == "Chat":
         st.session_state.messages.append(
             {"role": "assistant", "content": result["response"], "agent": agent}
         )
-
-    # File upload below chat (bottom area)
-    st.markdown("---")
-    uploaded_file = st.file_uploader(
-        "Attach image or PDF",
-        type=["jpg", "jpeg", "png", "pdf"],
-        label_visibility="collapsed",
-        key="file_uploader_widget",
-    )
-
-    if uploaded_file is not None:
-        st.session_state.uploaded_file_ref = uploaded_file
-        st.markdown(
-            f'<div class="file-attached">&#128206; {uploaded_file.name} ({round(uploaded_file.size / 1024, 1)} KB) — will be sent with next message</div>',
-            unsafe_allow_html=True,
-        )
-    else:
-        st.session_state.uploaded_file_ref = None
 
 
 # ── Profile Page ────────────────────────────────────────────────────────────
