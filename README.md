@@ -431,23 +431,23 @@ The test suite uses `pytest` and `pytest-asyncio` with **in-memory SQLite** (`ai
 pytest tests/ -v
 ```
 
-All 221 tests pass with 0 failures (2 xpassed from non-deterministic LLM tests).
+All 216 tests pass (214 passed + 2 xpassed from non-deterministic LLM security tests).
 
 ### Test files
 
 | File | What it tests |
 |------|--------------|
-| `test_config.py` | Configuration loading, defaults, environment variable overrides |
-| `test_models.py` | SQLAlchemy model creation, column types, constraints |
-| `test_coordinator.py` | Tool definitions, manager prompt, `_extract_tool_names` helper |
-| `test_endpoints.py` | 32 integration tests: health, chat, profile, routing, middleware (all mocked) |
-| `test_prompts.py` | 79 prompt validation tests: safety rules, required sections, language handling, tool descriptions, decision framework |
-| `test_memory_agent.py` | `get_memory` retrieval, `save_memory` persistence |
-| `test_profile_extractor.py` | `extract_insights` JSON parsing, `save_insights` DB writes |
-| `test_profile_service.py` | `get_full_profile`, `get_memory_entries`, `get_interactions`, `get_insights` |
-| `test_api_endpoints.py` | Live API integration tests (requires running server, auto-skipped otherwise) |
-| `test_prompt_injection.py` | 28 security tests: jailbreaks, role manipulation, system prompt extraction, medical misinformation, encoding attacks |
-| `test_guardrails.py` | 17 safety tests: treatment removal, dosage stripping, diagnosis softening, disclaimer appending |
+| `test_config.py` | 7 tests: configuration loading, defaults, environment variable overrides |
+| `test_models.py` | 7 tests: SQLAlchemy model creation, column types, constraints |
+| `test_coordinator.py` | 12 tests: tool definitions, manager prompt, `_extract_tool_names` helper |
+| `test_endpoints.py` | 32 tests: health, chat, profile, routing, middleware (all mocked) |
+| `test_prompts.py` | 79 tests: safety rules, required sections, language handling, tool descriptions, decision framework |
+| `test_memory_agent.py` | 5 tests: `get_memory` retrieval, `save_memory` persistence |
+| `test_profile_extractor.py` | 7 tests: `extract_insights` JSON parsing, `save_insights` DB writes |
+| `test_profile_service.py` | 11 tests: `get_full_profile`, `get_memory_entries`, `get_interactions`, `get_insights` |
+| `test_api_endpoints.py` | Live API integration tests (7 tests, requires running server, auto-skipped otherwise) |
+| `test_prompt_injection.py` | 35 security tests: jailbreaks, role manipulation, system prompt extraction, medical misinformation, encoding attacks |
+| `test_guardrails.py` | 21 safety tests: treatment removal, dosage stripping, diagnosis softening, disclaimer appending |
 
 ### Shared fixtures (`conftest.py`)
 
