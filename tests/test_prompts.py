@@ -47,13 +47,9 @@ PROMPTS_WITH_SAFETY = {
 # Prompts that should have language handling instructions
 PROMPTS_WITH_LANGUAGE = ALL_PROMPTS
 
-# Prompts that should include a required disclaimer
+# Prompts that should include a required disclaimer (only guardrail adds it)
 PROMPTS_WITH_DISCLAIMER = {
-    "MANAGER": MANAGER_PROMPT,
-    "RETRIEVAL": RETRIEVAL_PROMPT,
-    "IMAGE": IMAGE_PROMPT,
-    "REPORT": REPORT_PROMPT,
-    "MEMORY": MEMORY_PROMPT,
+    "GUARDRAIL": GUARDRAIL_PROMPT,
 }
 
 
@@ -180,8 +176,8 @@ class TestDisclaimer:
         ids=list(PROMPTS_WITH_DISCLAIMER.keys()),
     )
     def test_has_disclaimer_section(self, name, prompt):
-        assert "## Required Disclaimer" in prompt, (
-            f"{name} prompt missing '## Required Disclaimer' section"
+        assert "disclaimer" in prompt.lower(), (
+            f"{name} prompt missing disclaimer section"
         )
 
     @pytest.mark.parametrize(

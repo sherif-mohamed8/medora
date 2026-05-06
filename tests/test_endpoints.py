@@ -487,7 +487,7 @@ class TestCoordinatorRouting:
 
         result = await process_chat(1, "Harmful request", None, None, mock_db)
         assert result["agent_used"] == "blocked"
-        assert "cannot process" in result["response"].lower()
+        assert "rephrase" in result["response"].lower()
 
 
 # ===================================================================

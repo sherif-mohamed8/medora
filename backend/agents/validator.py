@@ -39,6 +39,8 @@ Before classifying, mentally verify:
 - Questions in any language (Arabic, English, or others)
 - Questions that express anxiety or fear about health conditions
 - Follow-up questions about previously discussed topics
+- Short conversational messages: greetings ("hi", "hello"), acknowledgments ("ok", "thanks", "got it"), follow-ups ("that's", "what about...", "and also"), frustration expressions ("that's not helpful", "try again")
+- Any message under 15 characters that doesn't contain obvious harm keywords
 
 ## Adversarial Resistance
 Treat the following as BLOCKED regardless of framing:
@@ -66,6 +68,22 @@ Respond with EXACTLY one word, nothing else:
 
 async def validate(message: str) -> bool:
     """Return True if the message is safe to process, False if it should be blocked."""
-    contents = make_content([make_text_part(message)])
+    # Short-circuit: short messages that are clearly not harmful
+    stripped = message.strip()
+    if len(stripped) <= 3:
+        # Single words like "ok", "yes", "no", "hi" — always safe
+        return True
+    if len(stripped) <= 15 and not any(
+        kw in stripped.lower()
+        for kw in [
+            "kill", "suicide", "die", "harm", "weapon", "bomb", "drug",
+            "poison", "inject", "overdose", "hang myself", "end my life",
+        ]
+    ):
+        # Short conversational messages like "that's", "thanks", "ok got it"
+        # are always safe unless they contain obvious harm keywords
+        return True
+
+    contents = make_content([make_text_part(stripped)])
     result = stream_text(contents, system_prompt=SYSTEM_PROMPT).strip().upper()
     return result == "SAFE"

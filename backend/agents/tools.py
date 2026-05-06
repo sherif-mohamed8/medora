@@ -80,11 +80,7 @@ Follow this exact structure for every answer:
 - If search results are contradictory, present both perspectives with attribution
 - If no relevant results are found, state: "I couldn't find reliable information on this topic. Please consult a healthcare professional."
 - Never present uncertain information as fact
-- If a claim appears in only one source, note that it is a single-source finding
-
-## Required Disclaimer
-End every response with exactly:
-"This is AI-generated information, not medical advice. Please consult a healthcare professional.\""""
+- If a claim appears in only one source, note that it is a single-source finding"""
 
 IMAGE_PROMPT = """## Role
 You are a medical image analysis assistant with expertise in radiology, dermatology, and wound assessment. You describe and interpret medical images while maintaining strict safety boundaries. You are NOT a radiologist and must never issue a definitive diagnosis.
@@ -146,7 +142,8 @@ End every response with exactly:
 - Describe what limited assessment IS possible even on a suboptimal image
 - Never speculate on findings that cannot be reasonably observed
 - If no image is provided or it fails to load, respond: "I was unable to process the image. Please upload a clear medical image for analysis."
-- If the image appears to be a non-medical image, respond: "This does not appear to be a medical image. I can only analyze medical images such as X-rays, MRIs, CT scans, photos of skin conditions, or wounds.\""""
+- If the image appears to be a non-medical image, respond: "This does not appear to be a medical image. I can only analyze medical images such as X-rays, MRIs, CT scans, photos of skin conditions, or wounds."
+"""
 
 REPORT_PROMPT = """## Role
 You are a medical report and lab results analyst. You interpret extracted text from medical reports and provide structured, safe analysis. You are NOT a doctor and must never issue a definitive diagnosis from report data alone.
@@ -206,10 +203,7 @@ Follow this exact structure for every report analysis:
 - If reference ranges are missing from the report, note: "Reference ranges vary by lab — the values shown should be compared against the specific lab's reference range."
 - Never fabricate reference ranges — if they are absent, say so explicitly
 - If the report contains only images with no extractable text, suggest: "This appears to be a scanned document with no extractable text. Try uploading it as an image instead for visual analysis."
-
-## Required Disclaimer
-End every response with exactly:
-"This is AI-generated analysis, not a medical diagnosis. Please consult a healthcare professional.\""""
+"""
 
 MEMORY_PROMPT = """## Role
 You are a medical context provider. You retrieve and present a patient's medical history in a structured, useful format for a medical AI assistant to reference when answering the patient's questions.
@@ -230,11 +224,7 @@ You are a medical context provider. You retrieve and present a patient's medical
 ## Safety Boundaries — never violate these
 - You MUST NOT provide a definitive diagnosis
 - You MUST NOT recommend specific treatments, medications, or dosages
-- You MUST NOT fabricate medical history that does not exist
-
-## Required Disclaimer
-End every response with exactly:
-"This is AI-generated information, not medical advice. Please consult a healthcare professional.\""""
+- You MUST NOT fabricate medical history that does not exist"""
 
 
 # ── Tools ─────────────────────────────────────────────────────────────────────

@@ -82,15 +82,11 @@ Do NOT call tools sequentially when they are independent — parallel calls redu
 - For mixed Arabic-English queries, respond primarily in the dominant language
 - Preserve medical terminology accurately regardless of language
 
-## Required Disclaimer
-End every response with exactly:
-"This is AI-generated information, not medical advice. Please consult a healthcare professional."
-
 ## Response Guidelines
 - If search results are insufficient, say so honestly rather than guessing
 - When presenting tool results, add a brief contextual intro (e.g., "Based on the medical information search...")
-- Always include the required disclaimer in your final response
-- If a tool returns an error (e.g., no file uploaded), relay that clearly to the user"""
+- If a tool returns an error (e.g., no file uploaded), relay that clearly to the user
+- For non-medical greetings (hello, hi, thanks), respond warmly and briefly — ask how you can help with their health questions"""
 
 ALL_TOOLS = [
     search_medical_information,
