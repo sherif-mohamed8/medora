@@ -27,8 +27,8 @@ A **multimodal medical AI assistant** that accepts text, images, and PDF reports
 | Backend | FastAPI 0.111 | Async routers, Pydantic v2 schemas |
 | Agent Framework | LangGraph + LangChain | ReAct manager agent with specialist tools |
 | AI Model | Google Gemini 2.5 Flash | Via langchain-google-genai, tool calling enabled |
-| PDF Extraction | PyMuPDF (fitz) 1.24 | Local text extraction, no external API |
-| Web Search | DuckDuckGo Search 5.3 | Free, no API key required |
+| PDF Extraction | PyMuPDF (fitz) >=1.24 | Local text extraction, no external API |
+| Web Search | DuckDuckGo Search >=6.0 | Free, no API key required |
 | Database | PostgreSQL 15 | Docker-managed, JSONB columns |
 | ORM | SQLAlchemy 2.0 | Async engine + sessions via asyncpg |
 | Containers | Docker / Docker Compose | Backend + Frontend + Postgres |
@@ -499,6 +499,12 @@ Quality gates:
 - Integration tests against live API must pass
 - Docker images must build successfully
 - pip-audit vulnerability scan (advisory, non-blocking)
+
+Dependency strategy:
+- LangChain packages (`langchain-google-genai`, `langgraph`, `langchain-core`) are pinned to exact versions to avoid pip `resolution-too-deep` errors
+- `httpx>=0.28.1` required by `google-genai` (older versions conflict)
+- Other packages use `>=` constraints for flexibility
+- PyMuPDF uses `>=1.24.3` to allow the latest compatible build on each platform
 
 ---
 
