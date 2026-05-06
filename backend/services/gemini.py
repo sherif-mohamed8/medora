@@ -25,18 +25,22 @@ def _get_client() -> genai.Client:
     return _client
 
 
-def stream_text(contents: list, system_prompt: str = None) -> str:
+def stream_text(contents, system_prompt: str = None) -> str:
     """Stream a Gemini text generation request and return the full response.
 
     Args:
-        contents: A list of Content objects forming the prompt.
+        contents: A Content object or list of Content objects forming the prompt.
         system_prompt: Optional system instruction to guide the model.
 
     Returns:
         The concatenated text of all streamed chunks.
     """
+    # Accept both a single Content object and a list of Content objects
+    if isinstance(contents, list):
+        contents = contents
+
     config = types.GenerateContentConfig(
-        thinking_config=types.ThinkingConfig(include_thoughts=True),
+        thinking_config=types.ThinkingConfig(include_thoughts=False),
         system_instruction=system_prompt,
     )
     full = ""

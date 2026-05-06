@@ -91,7 +91,22 @@ async def process_chat(
         {"messages": [{"role": "user", "content": user_content}]},
     )
 
-    agent_response = result["messages"][-1].content
+    raw_content = result["messages"][-1].content
+    # LangGraph content can be a string or a list of content blocks
+    # (e.g. when Gemini returns thinking + text, content is a list of dicts)
+    if isinstance(raw_content, str):
+        agent_response = raw_content
+    elif isinstance(raw_content, list):
+        # Extract text from content blocks, skip thinking/other parts
+        text_parts = []
+        for part in raw_content:
+            if isinstance(part, dict) and part.get("type") == "text":
+                text_parts.append(part.get("text", ""))
+            elif isinstance(part, str):
+                text_parts.append(part)
+        agent_response = "\n".join(text_parts).strip()
+    else:
+        agent_response = str(raw_content)
 
     # 6. Determine which tools were used
     tool_names = _extract_tool_names(result["messages"])
