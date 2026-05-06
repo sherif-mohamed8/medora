@@ -675,6 +675,8 @@ if page == "Chat":
         )
         if st.button("Remove", key="remove_file", type="secondary"):
             st.session_state.uploaded_file_ref = None
+            st.session_state.current_file_id = None
+            st.session_state.file_uploader_counter = st.session_state.get("file_uploader_counter", 0) + 1
             st.rerun()
     else:
         st.markdown(
@@ -682,17 +684,26 @@ if page == "Chat":
             unsafe_allow_html=True,
         )
 
-    # Hidden uploader triggered by the UI
+    # File uploader with dynamic key (allows resetting after send/remove)
+    uploader_key = f"file_upload_{st.session_state.get('file_uploader_counter', 0)}"
     uploaded_file = st.file_uploader(
         "Attach image or PDF",
         type=["jpg", "jpeg", "png", "pdf"],
         label_visibility="collapsed",
-        key="file_uploader_widget",
+        key=uploader_key,
     )
 
+    # Only store + rerun for NEW file uploads (prevents infinite loop on chat_input reruns)
     if uploaded_file is not None:
-        st.session_state.uploaded_file_ref = uploaded_file
-        st.rerun()
+        file_id = f"{uploaded_file.name}_{uploaded_file.size}"
+        if st.session_state.get("current_file_id") != file_id:
+            st.session_state.uploaded_file_ref = uploaded_file
+            st.session_state.current_file_id = file_id
+            st.rerun()
+    elif st.session_state.get("current_file_id") is not None:
+        # File was cleared from the uploader
+        st.session_state.uploaded_file_ref = None
+        st.session_state.current_file_id = None
 
     st.markdown('</div>', unsafe_allow_html=True)
     st.markdown('</div>', unsafe_allow_html=True)
@@ -715,7 +726,9 @@ if page == "Chat":
                 files = None
                 if uploaded is not None:
                     files = {"file": (uploaded.name, uploaded.getvalue(), uploaded.type)}
-                    st.session_state.uploaded_file_ref = None  # Clear after sending
+                    st.session_state.uploaded_file_ref = None
+                    st.session_state.current_file_id = None
+                    st.session_state.file_uploader_counter = st.session_state.get("file_uploader_counter", 0) + 1
                 data = {"user_id": st.session_state.user_id, "message": prompt}
                 resp = requests.post(f"{API_BASE}/chat", data=data, files=files, timeout=120)
                 resp.raise_for_status()

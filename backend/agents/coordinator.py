@@ -87,9 +87,18 @@ async def process_chat(
 
     # 5. Run the manager agent
     agent = get_manager_agent()
-    result = await agent.ainvoke(
-        {"messages": [{"role": "user", "content": user_content}]},
-    )
+    try:
+        result = await agent.ainvoke(
+            {"messages": [{"role": "user", "content": user_content}]},
+        )
+    except Exception as e:
+        return {
+            "response": f"I encountered an error while processing your request. "
+            f"Please try again or rephrase your question. Error: {e}",
+            "agent_used": "error",
+            "insights_saved": 0,
+            "warning": "AI-generated. Not a diagnosis.",
+        }
 
     raw_content = result["messages"][-1].content
     # LangGraph content can be a string or a list of content blocks

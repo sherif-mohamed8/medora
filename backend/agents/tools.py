@@ -284,12 +284,22 @@ def analyze_medical_image(user_question: str) -> str:
     file_bytes = ctx["file_bytes"]
     file_type = ctx.get("file_type", "image/jpeg")
 
-    parts = [
-        make_image_part(file_bytes, file_type),
-        make_text_part(user_question or "Analyze this medical image."),
-    ]
-    contents = make_content(parts)
-    return stream_text(contents, system_prompt=IMAGE_PROMPT)
+    try:
+        parts = [
+            make_image_part(file_bytes, file_type),
+            make_text_part(user_question or "Analyze this medical image."),
+        ]
+        contents = make_content(parts)
+        return stream_text(contents, system_prompt=IMAGE_PROMPT)
+    except Exception as e:
+        error_msg = str(e)
+        if "INVALID_ARGUMENT" in error_msg or "Unable to process" in error_msg:
+            return (
+                "I couldn't process this image — it may be corrupted, too small, "
+                "or in an unsupported format. Please try uploading a clearer or "
+                "larger image (JPEG or PNG)."
+            )
+        return f"An error occurred while analyzing the image. Please try again with a different image."
 
 
 @tool
