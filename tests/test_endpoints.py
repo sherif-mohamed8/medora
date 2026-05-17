@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
+from langchain_core.messages import HumanMessage
 
 from backend.agents.coordinator import _extract_tool_names
 
@@ -352,10 +353,14 @@ class TestCoordinatorRouting:
     )
     @patch("backend.agents.coordinator.get_manager_agent")
     @patch("backend.agents.coordinator.get_memory", new_callable=AsyncMock, return_value="")
+    @patch("backend.agents.coordinator.save_chat_message", new_callable=AsyncMock)
+    @patch("backend.agents.coordinator.load_chat_history", new_callable=AsyncMock, return_value=[])
     @patch("backend.agents.coordinator.validate", new_callable=AsyncMock, return_value=True)
     async def test_text_only_builds_plain_message(
         self,
         mock_validate,
+        mock_load_history,
+        mock_save_chat,
         mock_get_memory,
         mock_get_agent,
         mock_filter,
@@ -381,11 +386,13 @@ class TestCoordinatorRouting:
 
         await process_chat(1, "What is diabetes?", None, None, mock_db)
 
-        # The message sent to the agent should be plain text, no file instructions
+        # The last message sent to the agent should be a HumanMessage with plain text
         agent_call_args = mock_agent.ainvoke.call_args
-        user_content = agent_call_args[0][0]["messages"][0]["content"]
-        assert "uploaded" not in user_content.lower()
-        assert user_content == "What is diabetes?"
+        messages = agent_call_args[0][0]["messages"]
+        last_msg = messages[-1]
+        assert isinstance(last_msg, HumanMessage)
+        assert "uploaded" not in last_msg.content.lower()
+        assert last_msg.content == "What is diabetes?"
 
     @patch("backend.agents.coordinator.save_memory", new_callable=AsyncMock)
     @patch("backend.agents.coordinator.save_insights", new_callable=AsyncMock, return_value=0)
@@ -397,10 +404,14 @@ class TestCoordinatorRouting:
     )
     @patch("backend.agents.coordinator.get_manager_agent")
     @patch("backend.agents.coordinator.get_memory", new_callable=AsyncMock, return_value="")
+    @patch("backend.agents.coordinator.save_chat_message", new_callable=AsyncMock)
+    @patch("backend.agents.coordinator.load_chat_history", new_callable=AsyncMock, return_value=[])
     @patch("backend.agents.coordinator.validate", new_callable=AsyncMock, return_value=True)
     async def test_image_file_builds_image_message(
         self,
         mock_validate,
+        mock_load_history,
+        mock_save_chat,
         mock_get_memory,
         mock_get_agent,
         mock_filter,
@@ -427,9 +438,11 @@ class TestCoordinatorRouting:
         await process_chat(1, "Analyze this X-ray", b"\x89PNG...", "image/png", mock_db)
 
         agent_call_args = mock_agent.ainvoke.call_args
-        user_content = agent_call_args[0][0]["messages"][0]["content"]
-        assert "image" in user_content.lower()
-        assert "image/png" in user_content
+        messages = agent_call_args[0][0]["messages"]
+        last_msg = messages[-1]
+        assert isinstance(last_msg, HumanMessage)
+        assert "image" in last_msg.content.lower()
+        assert "image/png" in last_msg.content
 
     @patch("backend.agents.coordinator.save_memory", new_callable=AsyncMock)
     @patch("backend.agents.coordinator.save_insights", new_callable=AsyncMock, return_value=0)
@@ -441,10 +454,14 @@ class TestCoordinatorRouting:
     )
     @patch("backend.agents.coordinator.get_manager_agent")
     @patch("backend.agents.coordinator.get_memory", new_callable=AsyncMock, return_value="")
+    @patch("backend.agents.coordinator.save_chat_message", new_callable=AsyncMock)
+    @patch("backend.agents.coordinator.load_chat_history", new_callable=AsyncMock, return_value=[])
     @patch("backend.agents.coordinator.validate", new_callable=AsyncMock, return_value=True)
     async def test_pdf_file_builds_pdf_message(
         self,
         mock_validate,
+        mock_load_history,
+        mock_save_chat,
         mock_get_memory,
         mock_get_agent,
         mock_filter,
@@ -471,9 +488,11 @@ class TestCoordinatorRouting:
         await process_chat(1, "Analyze this report", b"%PDF-1.4", "application/pdf", mock_db)
 
         agent_call_args = mock_agent.ainvoke.call_args
-        user_content = agent_call_args[0][0]["messages"][0]["content"]
-        assert "PDF document" in user_content
-        assert "application/pdf" in user_content
+        messages = agent_call_args[0][0]["messages"]
+        last_msg = messages[-1]
+        assert isinstance(last_msg, HumanMessage)
+        assert "PDF document" in last_msg.content
+        assert "application/pdf" in last_msg.content
 
     @patch("backend.agents.coordinator.validate", new_callable=AsyncMock, return_value=False)
     async def test_blocked_message_returns_blocked_agent(
@@ -487,7 +506,10 @@ class TestCoordinatorRouting:
 
         result = await process_chat(1, "Harmful request", None, None, mock_db)
         assert result["agent_used"] == "blocked"
-        assert "rephrase" in result["response"].lower()
+        assert (
+            "rephrase" in result["response"].lower()
+            or "couldn't process" in result["response"].lower()
+        )
 
 
 # ===================================================================

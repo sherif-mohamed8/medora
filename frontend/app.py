@@ -715,7 +715,8 @@ if page == "Chat":
             st.markdown(prompt)
 
         with st.chat_message("assistant"):
-            st.markdown(
+            placeholder = st.empty()
+            placeholder.markdown(
                 '<div class="thinking-dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span>'
                 '<span class="thinking-label">Analyzing...</span></div>',
                 unsafe_allow_html=True,
@@ -742,6 +743,7 @@ if page == "Chat":
                 }
 
             agent = result.get("agent_used", "general")
+            placeholder.empty()
             st.markdown(agent_pill(agent), unsafe_allow_html=True)
             st.markdown(result["response"])
 

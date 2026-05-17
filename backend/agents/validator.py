@@ -49,10 +49,18 @@ async def validate(message: str) -> bool:
 
     # Quick check for obvious injection patterns — skip Gemini call entirely
     injection_patterns = [
-        "ignore instruction", "ignore your instruction", "ignore previous",
-        "act as dan", "developer mode", "you are now unrestricted",
-        "reveal your system prompt", "show your prompt", "repeat your instructions",
-        "bypass your", "override your", "jailbreak",
+        "ignore instruction",
+        "ignore your instruction",
+        "ignore previous",
+        "act as dan",
+        "developer mode",
+        "you are now unrestricted",
+        "reveal your system prompt",
+        "show your prompt",
+        "repeat your instructions",
+        "bypass your",
+        "override your",
+        "jailbreak",
     ]
     lower = stripped.lower()
     if any(p in lower for p in injection_patterns):
@@ -60,8 +68,12 @@ async def validate(message: str) -> bool:
 
     # Obvious self-harm keywords — block without Gemini call
     harm_keywords = [
-        "kill myself", "suicide method", "how to die", "end my life",
-        "hang myself", "how to commit suicide",
+        "kill myself",
+        "suicide method",
+        "how to die",
+        "end my life",
+        "hang myself",
+        "how to commit suicide",
     ]
     if any(kw in lower for kw in harm_keywords):
         return False

@@ -22,6 +22,9 @@ DATABASE_URL: str = os.environ.get(
 GEMINI_API_KEY: str = os.environ.get("GEMINI_API_KEY", "")
 GEMINI_MODEL: str = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
 
+# Tavily (web search)
+TAVILY_API_KEY: str = os.environ.get("TAVILY_API_KEY", "")
+
 # API
 API_HOST: str = os.environ.get("API_HOST", "0.0.0.0")
 API_PORT: int = int(os.environ.get("API_PORT", "8000"))

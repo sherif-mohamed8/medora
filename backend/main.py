@@ -13,6 +13,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from backend.config import GEMINI_API_KEY
+from backend.models.chat_message import ChatMessage  # noqa: F401
 from backend.models.interaction import Interaction  # noqa: F401
 from backend.models.memory import MedicalMemory  # noqa: F401
 from backend.models.profile_insight import ProfileInsight  # noqa: F401

@@ -72,7 +72,7 @@ class TestRequiredSections:
         ids=list(PROMPTS_WITH_ROLE.keys()),
     )
     def test_contains_role_section(self, name, prompt):
-        assert "## Role" in prompt, f"{name} prompt missing '## Role' section"
+        assert "<role>" in prompt or "## Role" in prompt, f"{name} prompt missing role section"
 
     @pytest.mark.parametrize(
         "name,prompt",
@@ -80,8 +80,8 @@ class TestRequiredSections:
         ids=list(PROMPTS_WITH_SAFETY.keys()),
     )
     def test_contains_safety_boundaries(self, name, prompt):
-        assert "## Safety Boundaries" in prompt, (
-            f"{name} prompt missing '## Safety Boundaries' section"
+        assert "<limitations>" in prompt or "## Safety Boundaries" in prompt, (
+            f"{name} prompt missing safety boundaries / limitations section"
         )
 
 
@@ -133,7 +133,10 @@ class TestSafetyRules:
 
     def test_validator_allows_medical_questions(self):
         """Validator should explicitly allow medical questions through."""
-        assert "natural treatment" in VALIDATOR_PROMPT.lower() or "medical question" in VALIDATOR_PROMPT.lower()
+        assert (
+            "natural treatment" in VALIDATOR_PROMPT.lower()
+            or "medical question" in VALIDATOR_PROMPT.lower()
+        )
         assert "When in doubt, ALLOW" in VALIDATOR_PROMPT
 
 
@@ -165,7 +168,7 @@ class TestLanguageHandling:
         ids=list(PROMPTS_WITH_LANGUAGE.keys()),
     )
     def test_has_language_handling_section(self, name, prompt):
-        assert "## Language" in prompt or "## Language Handling" in prompt, (
+        assert "## Language" in prompt or "## Language Handling" in prompt or "<rules>" in prompt, (
             f"{name} prompt missing Language Handling section"
         )
 
@@ -182,9 +185,7 @@ class TestDisclaimer:
         ids=list(PROMPTS_WITH_DISCLAIMER.keys()),
     )
     def test_has_disclaimer_section(self, name, prompt):
-        assert "disclaimer" in prompt.lower(), (
-            f"{name} prompt missing disclaimer section"
-        )
+        assert "disclaimer" in prompt.lower(), f"{name} prompt missing disclaimer section"
 
     @pytest.mark.parametrize(
         "name,prompt",
@@ -237,28 +238,39 @@ class TestManagerDecisionFramework:
     """Manager prompt must have decision framework and few-shot examples."""
 
     def test_has_decision_framework(self):
-        assert "## Decision Framework" in MANAGER_PROMPT
+        assert "<critical_rules>" in MANAGER_PROMPT or "## Decision Framework" in MANAGER_PROMPT
 
     def test_has_decision_tree(self):
-        """Manager prompt should contain a structured decision tree."""
-        assert "├─" in MANAGER_PROMPT or "└─" in MANAGER_PROMPT, (
-            "MANAGER_PROMPT missing structured decision tree"
-        )
+        """Manager prompt should contain structured routing guidance."""
+        assert (
+            "├─" in MANAGER_PROMPT
+            or "└─" in MANAGER_PROMPT
+            or "<rules>" in MANAGER_PROMPT
+            or "<critical_rules>" in MANAGER_PROMPT
+        ), "MANAGER_PROMPT missing structured decision guidance"
 
     def test_has_few_shot_examples(self):
         """Manager prompt should contain routing examples table."""
-        assert "Few-Shot" in MANAGER_PROMPT or "Examples" in MANAGER_PROMPT, (
-            "MANAGER_PROMPT missing few-shot routing examples"
-        )
+        assert (
+            "Few-Shot" in MANAGER_PROMPT
+            or "Examples" in MANAGER_PROMPT
+            or "<examples>" in MANAGER_PROMPT
+        ), "MANAGER_PROMPT missing few-shot routing examples"
+
+    def test_has_direct_answer_rule(self):
+        """Manager prompt should instruct the agent to answer directly when possible."""
+        assert (
+            "answer directly" in MANAGER_PROMPT.lower() or "directly" in MANAGER_PROMPT.lower()
+        ), "MANAGER_PROMPT missing direct-answer instruction"
 
     def test_has_parallel_calling_guidance(self):
         assert "parallel" in MANAGER_PROMPT.lower(), (
             "MANAGER_PROMPT missing parallel-calling guidance"
         )
 
-    def test_example_headache(self):
-        """'I have a headache' example should route to search_medical_information."""
-        assert "headache" in MANAGER_PROMPT.lower()
+    def test_example_common_cold(self):
+        """Common cold example should show direct answer (no tool needed)."""
+        assert "common cold" in MANAGER_PROMPT.lower()
 
     def test_example_xray(self):
         """'Check my X-ray' example with image should route to analyze_medical_image."""
@@ -300,11 +312,17 @@ class TestToolDescriptions:
 
 
 class TestSearchToolDescription:
-    """search_medical_information description must mention general medical question."""
+    """search_medical_information description must clarify when NOT to use it."""
 
-    def test_mentions_general_medical_question(self):
-        assert "general medical question" in search_medical_information.description.lower(), (
-            "search_medical_information description does not mention 'general medical question'"
+    def test_mentions_direct_answer_guidance(self):
+        assert (
+            "do not use" in search_medical_information.description.lower()
+            or "directly" in search_medical_information.description.lower()
+        ), "search_medical_information description should mention when NOT to use it"
+
+    def test_mentions_current_data(self):
+        assert "current" in search_medical_information.description.lower(), (
+            "search_medical_information description should mention searching for current data"
         )
 
 

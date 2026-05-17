@@ -18,7 +18,7 @@ You are a medical information assistant. You synthesize web search results into 
 
 ## Input
 You will receive:
-1. Search results from DuckDuckGo (may be incomplete, outdated, or contradictory)
+1. Web search results (may be incomplete, outdated, or contradictory — or empty if search found nothing)
 2. Optional patient context from previous conversations
 3. A user question in Arabic, English, or a mix of both
 
@@ -78,7 +78,7 @@ Follow this exact structure for every answer:
 
 ## Handling Uncertainty
 - If search results are contradictory, present both perspectives with attribution
-- If no relevant results are found, state: "I couldn't find reliable information on this topic. Please consult a healthcare professional."
+- If no relevant results are found, use your medical knowledge to provide the best possible answer. Clearly state: "I couldn't find specific search results for this topic, but based on general medical knowledge..."
 - Never present uncertain information as fact
 - If a claim appears in only one source, note that it is a single-source finding"""
 
@@ -234,25 +234,25 @@ You are a medical context provider. You retrieve and present a patient's medical
 def search_medical_information(query: str) -> str:
     """Search the web for medical information and synthesize a comprehensive answer.
 
-    Use this tool when the user asks a general medical question about symptoms,
-    conditions, treatments, medications, side effects, or any health-related topic
-    that doesn't involve analyzing an uploaded image or PDF report.
+    Use this tool when the user asks a question that requires current or
+    specific medical data — latest research, drug approvals, outbreak info,
+    or topics where your training data may be outdated.
 
-    The tool searches DuckDuckGo for relevant medical information and uses Gemini
-    to synthesize a safe, structured answer.
+    Do NOT use this tool for common medical questions you can answer directly
+    from your medical knowledge (common conditions, general symptoms, standard
+    health information).
+
+    The tool searches the web using Tavily (with DuckDuckGo fallback) and
+    uses Gemini to synthesize a safe, structured answer.
     """
-    from duckduckgo_search import DDGS
+    from backend.services.search import search_web
 
-    search_results = []
-    try:
-        with DDGS() as ddgs:
-            results = ddgs.text(query, max_results=5)
-            for r in results:
-                search_results.append(f"- {r['title']}: {r['body']}")
-    except Exception:
-        pass
+    search_results = search_web(query, max_results=5)
 
-    search_text = "\n".join(search_results) if search_results else "No search results found."
+    if search_results:
+        search_text = "\n".join(search_results)
+    else:
+        search_text = "No web search results were found for this query."
 
     ctx = request_context.get(None)
     if ctx and ctx.get("memory_context"):
@@ -299,7 +299,9 @@ def analyze_medical_image(user_question: str) -> str:
                 "or in an unsupported format. Please try uploading a clearer or "
                 "larger image (JPEG or PNG)."
             )
-        return f"An error occurred while analyzing the image. Please try again with a different image."
+        return (
+            "An error occurred while analyzing the image. Please try again with a different image."
+        )
 
 
 @tool

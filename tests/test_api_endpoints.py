@@ -85,12 +85,13 @@ class TestChatEndpoint:
         assert response.status_code == 200
         data = response.json()
         assert data["agent_used"] in (
-            "retrieval",
-            "image",
-            "report",
-            "blocked",
             "search_medical_information",
+            "analyze_medical_image",
+            "analyze_medical_report",
+            "get_patient_context",
             "direct",
+            "blocked",
+            "error",
         )
         assert "response" in data
         assert data["warning"] == "AI-generated. Not a diagnosis."
