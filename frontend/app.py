@@ -782,7 +782,7 @@ elif page == "Profile":
     blood_type = profile.get("blood_type", "—")
     count = profile.get("interaction_count", 0)
     last_seen = profile.get("last_seen", "—")
-    g_icon = "&#9792;" if gender.lower() in ["female", "f"] else "&#9794;"
+    g_icon = "&#9792;" if (gender or "").lower() in ["female", "f"] else "&#9794;"
 
     st.markdown(
         f"""
