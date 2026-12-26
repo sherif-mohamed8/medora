@@ -372,7 +372,6 @@ GitHub Actions runs on every push and pull request to `main` or `develop`. It ch
 - **Osama Abo-Bakr**: [GitHub](https://github.com/Osama-Abo-Bakr) · [LinkedIn](https://www.linkedin.com/in/osama-abo-bakr-293614259)
 - **Ahmed Noshy**: [GitHub](https://github.com/NASO7Y) · [LinkedIn](https://www.linkedin.com/in/nos7y/)
 
-The project was first published at [Osama-Abo-Bakr/medora](https://github.com/Osama-Abo-Bakr/medora).
 
 ## Contact
 
