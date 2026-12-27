@@ -368,9 +368,9 @@ GitHub Actions runs on every push and pull request to `main` or `develop`. It ch
 
 ## Team
 
-- **Sherif Mohamed** (Backend): [GitHub](https://github.com/sherif-mohamed8) · [LinkedIn](https://www.linkedin.com/in/sherif-mohamed8)
+- **Sherif Mohamed** : [GitHub](https://github.com/sherif-mohamed8) · [LinkedIn](https://www.linkedin.com/in/sherif-mohamed8)
 - **Osama Abo-Bakr**: [GitHub](https://github.com/Osama-Abo-Bakr) · [LinkedIn](https://www.linkedin.com/in/osama-abo-bakr-293614259)
-- **Ahmed Noshy** (Frontend and testing): [GitHub](https://github.com/NASO7Y) · [LinkedIn](https://www.linkedin.com/in/nos7y/)
+- **Ahmed Noshy** : [GitHub](https://github.com/NASO7Y) · [LinkedIn](https://www.linkedin.com/in/nos7y/)
 
 
 ## Contact
